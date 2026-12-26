@@ -8,7 +8,7 @@
 const READY = true;
 
 /** Who runs the site and how to reach them, for the contact page. */
-export const OWNER = { name: 'Mohamad Ali Chamseddine', contact: 'mohamadali.chamseddine@gmail.com' };
+export const OWNER = { name: 'Mohamad Ali Chamseddine', contact: 'mohamadali.chamseddine@gmail.com', linkedin: 'https://www.linkedin.com/in/mohamadalichamseddine/' };
 
 /** True inside the Firebase emulators, set in astro.config.mjs. */
 export const EMULATORS = __EMULATORS__;
