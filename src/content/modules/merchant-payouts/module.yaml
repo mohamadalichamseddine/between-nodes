@@ -1,0 +1,90 @@
+id: M4
+title: Merchant Payouts
+summary: Pays merchants through a bank that accepts each account's payouts once and in order.
+technologies: [Redis]
+concepts: [Locks, Timeouts, Idempotency, Atomicity]
+minutes: 45
+
+question: |-
+  I've just taken over payouts-service, which pays our merchants. It runs as 8 instances behind a load balancer and sends each payout through three gateways of the same bank (see the README, especially the bank's rules).
+
+  Last month two merchants were paid twice, and one payout was refused because its number had already been used. Nobody found out why. All of it happened on a day when the bank's gateways were slow.
+
+  Before the next monthly run I need to know what this code guarantees. Does the lock really make payouts from one account take turns? What do we know about a payout when the gateways don't answer in time? When is it safe for a caller to send the same request again? And can the same payout number be given to two payouts?
+
+  Please explain how the code behaves, and point to the exact lines that support each claim. I'm not asking for changes yet.
+
+claims:
+  - answer: true
+    claim: |-
+      If two instances try to lock the same account at the same moment, exactly one of them gets the lock. If that instance crashes right afterwards, the account is free again after 8 seconds, without anyone cleaning up.
+    evidence: |-
+      Checking that the key is free, writing it and setting its expiry are one Redis command ({ref:set-nx}): `NX` writes only if the key doesn't exist, and `PX` sets the expiry. Redis runs commands one at a time, so the second `SET` finds the key and gets no `OK` ({ref:reply-ok}). The expiry is 8 seconds ({ref:lock-ttl}).
+    why: |-
+      Both halves depend on it being **one** command. With `GET` and then `SET`, two instances could both find the key missing. With `SET NX` and then a separate `PEXPIRE`, a crash between the two would leave a lock that never expires.
+  - answer: false
+    claim: |-
+      The lock is released only in the `finally` block ({ref:finally}), after the gateways have answered. So while a payout from an account is being sent, no other instance can start another payout from the same account.
+    evidence: |-
+      The lock also ends by itself, 8 seconds after it was taken ({ref:lock-ttl}). Sending can take up to 20 seconds ({ref:gateway-timeout}), and nothing in the code extends the lock while it waits.
+    why: |-
+      One slow payout is enough. After 8 seconds Redis deletes the lock, another instance takes it and starts its own payout, and the first one carries on without noticing. The `finally` block says when the code *gives back* the lock, not how long it *has* it.
+
+      Fix: extend the lock regularly while working, or make it last longer than the slowest payout: two calls to the bank of up to 3 seconds each, plus 20 seconds for the gateways. Neither is a full guarantee, because an instance can pause for any length of time.
+  - answer: true
+    claim: |-
+      Suppose a payout is so slow that its lock expires, and another instance locks the account. When the slow payout finishes, it can't remove the other instance's lock. It only logs a warning.
+    evidence: |-
+      Each lock holds a new random value ({ref:new-owner}). The release is a script that deletes the key only if it still holds that value ({ref:delete-script}). The other instance wrote its own value, so nothing is deleted, `release` returns {{python: `False` || `false`}}, and the warning is logged ({ref:expired-warning}).
+    why: |-
+      The script compares and deletes in one step, so the lock can't change hands in between. It's easy to answer "false" here because the expired lock is a real problem. But that is a different problem: the two payouts overlap, and this claim is only about who can delete the lock.
+  - answer: true
+    claim: |-
+      If one gateway accepts a payout, the second answers `DUPLICATE_INSTRUCTION` and the third doesn't answer in time, the result is `sent`, and the merchant is paid once.
+    evidence: |-
+      A payout counts as refused only when **no** gateway accepted it ({ref:none-accepted}). "Duplicate" counts as accepted, because the bank already has this very payout ({ref:duplicate}). The bank pays each number once, however many gateways deliver it (README).
+    why: |-
+      `refusal` does find the gateway that didn't answer, which makes it look as if the payout ends in the "not sent" branch. But the condition has two parts, and the second one fails: two gateways count as accepted. Sending the same payout three times is harmless here because it has the same number and the same content each time.
+  - answer: false
+    claim: |-
+      {{python: `submit` || `atMost`}} stops a request to a gateway after 20 seconds ({ref:at-most}). So when a payout comes back as `not_sent` with the code `GATEWAY_TIMEOUT`, the merchant wasn't paid.
+    evidence: |-
+      {{python: `wait` only stops waiting ({ref:race}). The threads that send the requests carry on, and `timeout=None` means that the requests have no time limit of their own ({ref:gateway-post}). || java: `orTimeout` only stops waiting ({ref:race}). The threads that send the requests carry on, and the requests have no time limit of their own ({ref:gateway-post}). || typescript: `Promise.race` only stops waiting ({ref:race}). The `finally` clears the timer, not the request, and `send` has no parameter that could cancel it ({ref:send-signature}).}} The request is still on its way, and the bank may have accepted it already.
+    why: |-
+      A timeout means "I don't know", and this code reports it as "no". The bank can execute the payout a second after the caller was told `not_sent`. Even a real cancellation would only close our side of the connection. It can't take back a payout the bank has received.
+
+      Fix: report it as unknown, for example with a status `pending`, and ask the bank later what happened to this number.
+  - answer: true
+    claim: |-
+      If every gateway times out, the caller gets `not_sent`. If it then sends the same request again with the same `Idempotency-Key`, the merchant can be paid twice.
+    evidence: |-
+      The timeout returns before the result is stored ({ref:refused-return}, {ref:store-result}), so the repeated request finds nothing ({ref:read-result}) and runs the whole flow. If the bank has received the first payout by then, it expects the next number ({ref:ask-bank}). The repeated payout gets that new number, and for the bank it's a new payout.
+    why: |-
+      The key only protects requests that ended in `sent`. The payout number doesn't help either: it stops the *same* payout from being executed twice, and this one has a different number. This is probably how the two merchants were paid twice.
+
+      Fix: record the key and the payout number before sending. When a repeated request finds an unfinished payout, ask the bank about that number instead of sending a new one.
+  - answer: false
+    claim: |-
+      Giving a number back is safe, even if another payout from the account has taken the next number in the meantime. `take` uses the larger of the bank's number and our own ({ref:larger}), so the same number is never handed out twice.
+    evidence: |-
+      {{python: `give_back` || `giveBack`}} overwrites our own number without looking at its current value ({ref:give-back-write}), so it can move the counter backwards. The larger of the two numbers is then the right one only if the bank has already received the other payout. While that one is still on its way, both numbers are too low.
+    why: |-
+      Payout A has number 7 and is slow. Its lock expires, payout B takes 8, and the counter says 9. Then A times out and sets the counter back to 7. If the bank hasn't received B yet, the next two payouts get 7 and 8, and B already uses 8. One of the two is refused with `NUMBER_ALREADY_USED`.
+
+      Fix: give a number back only after a definite refusal, and only if the counter still says "this number + 1". Both the check and the write must be one step, such as a short script in Redis.
+  - answer: false
+    claim: |-
+      If a caller sends the same request twice, and the second arrives while the first is still being sent, the second waits for the account's lock and then returns the result of the first. The merchant is paid once.
+    evidence: |-
+      The stored result is read **before** the lock is taken ({ref:read-result}, {ref:take-lock}), and never again afterwards. The second request found nothing, so once it gets the lock it takes a new number and sends a second payout.
+    why: |-
+      It does wait for its turn, which makes the claim convincing. But waiting only separates the two payouts, it doesn't stop the second one. Checking first and storing at the end leaves a gap as long as the whole payout.
+
+      Fix: claim the key in one step before doing any work (`SET … NX` with the value "in progress"), and let the second request report "in progress" or wait for the result.
+  - answer: true
+    claim: |-
+      If every gateway answers `INSUFFICIENT_FUNDS`, someone can add money to the account and the caller can send the same request again with the same `Idempotency-Key`. The payout is then really tried again, and it gets the same payout number if no other payout was made in between.
+    evidence: |-
+      A refused payout returns without storing a result ({ref:refused}), so the repeated request runs the whole flow. Its number was given back ({ref:give-back-call}), and the bank doesn't use up the number of a refused payout (README).
+    why: |-
+      This is the same path as after a timeout, and here it's correct. The bank gave an answer, so we *know* nothing was paid. Giving the number back even matters: if it were lost, the account's later payouts would wait at the bank for a number that never arrives.
