@@ -1,0 +1,122 @@
+id: M2
+title: Search Rate Limiter
+summary: Limits how many searches each client can make per minute.
+technologies: [Redis]
+concepts: [Atomicity, Promises, Rate limiting]
+minutes: 40
+
+# What calls the functions that nothing in the module calls.
+notes:
+  typescript:
+    main: "It runs once, when an instance starts."
+    errorHandler: "Express calls it when a request handler fails."
+  python:
+    health: "FastAPI calls it for each GET /health."
+    search: "FastAPI calls it for each GET /v1/search."
+    test_returns_429_once_a_key_goes_over_the_limit: "pytest runs it."
+    test_lets_requests_through_again_after_the_window_resets: "pytest runs it."
+    test_never_limits_partners: "pytest runs it."
+  java:
+    main: "Java runs it once, when an instance starts."
+    limitSearches: "Spring calls it once, when an instance starts."
+    mongo: "Spring calls it once, when an instance starts."
+    doFilterInternal: "Spring calls it for each request to /v1/search."
+    SearchController: "Spring creates one when an instance starts."
+    search: "Spring calls it for each GET /v1/search."
+    health: "Spring calls it for each GET /health."
+    RateLimitTest: "JUnit creates it."
+    startEmpty: "JUnit runs it before each test."
+    fakeRedis: "Spring calls it once, before the tests."
+    returns429OnceAKeyGoesOverTheLimit: "JUnit runs it."
+    letsRequestsThroughAgainAfterTheWindowResets: "JUnit runs it."
+    neverLimitsPartners: "JUnit runs it."
+
+question: |-
+  I've just taken over public-api, which lets our partners search the product catalogue. Last month one client sent about 40,000 searches a minute and slowed the database down for everybody. Since then we have a rate limiter in front of `/v1/search`. The service runs as 6 instances behind a load balancer, and the counters live in Redis (see the README).
+
+  Before the next busy season I need to know what this limiter really does. Does the limit hold when several instances serve the same client at once? Does a client with an API key get its own limit? What does a refused client see, and does it come back at the right time? What happens to searches when Redis is slow, unreachable, or an instance crashes halfway?
+
+  I'd also like to know what the settings allow. Can we raise a limit during an incident without restarting anything, and is it safe to switch the strategy? And can I trust the tests?
+
+  Please explain how the code behaves, and point to the exact lines that support each claim. I'm not asking for changes yet.
+
+claims:
+  - answer: true
+    claim: |-
+      If six instances count requests from the same client at the same moment, the limit still holds. `INCR` gives each of them a different number, so with a limit of 60, the 60th request in a window is served and the 61st is refused.
+    evidence: |-
+      `INCR` adds 1 and returns the new value in one step ({ref:incr}). Redis runs commands one at a time, so two instances can never get the same number. The returned count includes the current request ({ref:count-meaning}), and only {{typescript: `count > limit` || python: `hit.count > limit` || java: `hit.count() > limit`}} is refused ({ref:over-limit}): 60 passes, 61 doesn't.
+    why: |-
+      Both halves hold. It looks like a race, because many instances touch the same counter, but there is no gap between reading and adding: it's one command. It also looks like an off-by-one, but `>=` would refuse the 60th request.
+  - answer: false
+    claim: |-
+      A client that sends an `X-Api-Key` header gets its own counter and 60 requests a minute. {{typescript: `clientId` || python: `client_id` || java: `ClientId.of`}} reads the key from the request, and only requests without a key are counted by IP address, with the lower limit of 10.
+    evidence: |-
+      {{typescript: {ref:read-key} reads `req.headers['X-Api-Key']`. Node stores incoming header names in lowercase || python: {ref:read-key} copies the headers into a plain `dict` and looks up `X-Api-Key`. The web framework stores header names in lowercase || java: {ref:read-key} looks up `X-Api-Key` in the map that `RequestHeaders.read` builds. That method turns every name into lowercase}}, so the entry is called `x-api-key` and this lookup always gives {{typescript: `undefined` || python: `None` || java: `null`}}. Every request then falls through to {ref:ip-client} and gets the anonymous limit ({ref:pick-limit}).
+    why: |-
+      The key is never found, so no client has its own counter. Paying clients get 10 requests a minute instead of 60. Behind a load balancer it's worse: unless {{typescript: Express || python: the web server || java: Spring}} is told to trust the proxy, {{typescript: `req.ip` || python: `request.client.host` || java: `request.getRemoteAddr()`}} is the balancer's address, so everybody shares a few counters. The partner check works because it uses {{typescript: `req.get()` || python: `request.headers.get()` || java: `request.getHeader()`}} ({ref:exempt-check}), which ignores upper and lower case. The tests don't notice, because both limits are set to 3 ({ref:same-limits}).
+
+      Fix: use {{typescript: `req.get('X-Api-Key')` || python: `request.headers.get("X-Api-Key")` || java: `request.getHeader("X-Api-Key")`}} here too, and test with two different limits.
+  - answer: false
+    claim: |-
+      Searches keep working whenever Redis has a problem. The limiter calls Redis inside a `try` block ({ref:count-request}), so every Redis error ends in the {{typescript: `catch` || python: `except` || java: `catch`}}, which logs a warning and serves the request ({ref:catch-block}).
+    evidence: |-
+      {{typescript: The `EXPIRE` at {ref:expire} has no `await`. `hit` doesn't wait for it, so when it fails, the `try` block has nothing to catch. The error becomes an unhandled promise rejection, and Node ends the process on those by default. || The `EXPIRE` at {ref:expire} runs on another thread, and `hit` doesn't wait for it. So when it fails, the `try` block has nothing to catch. The error stays in a future that nobody looks at: no warning, not even a line in the log.}}
+    why: |-
+      {{typescript: It's true for `INCR` and `PTTL`, which are awaited, and that makes the claim convincing. But if the connection drops between `INCR` and `EXPIRE`, the whole instance crashes, together with every request it was serving. A `try` block only catches the promises somebody waits for. || It's true for `INCR` and `PTTL`, which run inside the `try` block, and that makes the claim convincing. But if the connection drops between `INCR` and `EXPIRE`, nobody notices that the counter now has no expiry. When Redis is fine again, that client uses up its limit once and is then refused for good, so its searches don't keep working. A `try` block only catches errors from work that somebody waits for.}}
+
+      Fix: {{typescript: await the call || send `EXPIRE` together with `INCR` and wait for both}}.
+  - answer: true
+    claim: |-
+      If an instance crashes right after counting a client's first request, before `EXPIRE` reaches Redis, that client's counter never resets. Once the client is over the limit, it stays refused until someone deletes the key.
+    evidence: |-
+      Counting and setting the expiry are two separate commands ({ref:incr-expire}). `EXPIRE` is sent only when the count is 1 ({ref:first-request}). If that one call is lost, later requests get 2, 3, 4 and so on, so nobody ever sends it again, and Redis keeps a key without an expiry forever.
+    why: |-
+      Each command is atomic, but the two together aren't. The whole window depends on one command that is sent once. After that, `PTTL` returns -1, which means "no expiry", so the refused client even gets `Retry-After: -1`.
+
+      Fix: send both in one transaction, on every request: `MULTI`, `INCR`, `EXPIRE … NX`, `EXEC`. `NX` sets the expiry only when there is none.
+  - answer: false
+    claim: |-
+      A refused client is told exactly how long to wait. With 42 seconds left in the window, `Retry-After` tells it to come back in 42 seconds.
+    evidence: |-
+      The value comes from `PTTL` ({ref:pttl}), which returns milliseconds, as the field's name says ({ref:reset-unit}). It goes into the header unchanged ({ref:retry-after}). HTTP defines `Retry-After` in seconds.
+    why: |-
+      The client is told `Retry-After: 42000`, which means 42,000 seconds, almost 12 hours. A partner whose code respects the header stays away until tomorrow, while a badly behaved client ignores it. The test only checks that the header exists ({ref:header-defined}).
+
+      Fix: send {{typescript: `Math.ceil(resetMs / 1000)` || python: `math.ceil(hit.reset_ms / 1000)` || java: `Math.ceilDiv(hit.resetMs(), 1000)`}}, and check the value in the test.
+  - answer: true
+    claim: |-
+      {{python: Every search request that is counted opens its own connection to Redis instead of sharing one || Every search request opens its own connection to Redis, and nothing ever closes it}}.
+    evidence: |-
+      {{typescript: {ref:per-request} calls `rateLimit(...)` inside the request handler, so it runs for each request. Its first line calls `createRedis()` ({ref:open-redis}), which opens a new connection ({ref:new-connection}). No code calls `quit` or `disconnect`. || python: {ref:per-request} calls `rate_limit(...)` in a function that runs for each request. Its first line calls `create_redis()` ({ref:open-redis}), which creates a new client ({ref:new-connection}). A new client has no open connection yet, so counting the request opens one, and the next request starts again with a new client. || java: {ref:per-request} creates a `RateLimiter` inside the filter, so it happens for each request. Its constructor calls `RedisClients.create()` ({ref:open-redis}), which opens a new connection ({ref:new-connection}). No code calls `close`.}}
+    why: |-
+      {{typescript: `rateLimit` is meant to run once, when the app is built, and to return a handler that is reused. || python: `rate_limit` is meant to run once, when the app is built, and to return a function that is reused. || java: A `RateLimiter` is meant to be created once, when the app starts, and reused.}} Here the whole thing is rebuilt per request. {{python: Python closes a connection when the client object is no longer used, so they don't pile up. But every search pays for connecting, and under the traffic that the limiter is meant to stop, Redis is kept busy opening and closing connections. || Under the traffic that the limiter is meant to stop, Redis soon reaches its connection limit (10,000 by default) and refuses new ones.}}
+
+      Fix: create one client when the instance starts, and build the limiter once.
+  - answer: false
+    claim: |-
+      The limits are read on every request, so during an incident someone can raise `SEARCH_RATE_LIMIT` in the deployment settings, and the running instances use the new value from their next request.
+    evidence: |-
+      {ref:read-limit} reads {{typescript: `process.env` || python: `os.environ` || java: an environment variable, through Spring's `Environment`}}. A process gets its environment variables when it starts. Changing them in the deployment settings doesn't reach a process that is already running.
+    why: |-
+      Reading the variable again returns the same value each time. New values arrive only when the instances restart, which is what a redeploy does. The comment at {ref:per-request-note} promises something the code can't do, and it's also the reason for the new connection on every request.
+
+      Fix: read the settings once at startup. If they must change while running, keep them somewhere the instances can read again, such as Redis, with a short cache.
+  - answer: false
+    claim: |-
+      Starting the service with `RATE_LIMIT_STRATEGY=token` makes every search fail, because `TokenBucketLimiter` always throws. A wrong setting like this is noticed at once.
+    evidence: |-
+      `hit` does throw ({ref:token-throws}). But it's called inside the `try` block ({ref:count-request}), so the error is caught, logged as "rate limiter unavailable" and the request continues to the search ({ref:catch-block}).
+    why: |-
+      Nothing fails. Every search is served, and the rate limit is silently off. The code treats "Redis is down" and "the limiter doesn't work at all" the same way. Serving requests when the limiter fails is a good choice for an outage, but it hides mistakes unless something raises an alert.
+
+      Fix: check the setting at startup and refuse to start with an unknown or unfinished strategy.
+  - answer: true
+    claim: |-
+      The test "lets requests through again after the window resets" would still pass if no counter ever expired.
+    evidence: |-
+      The test never waits for the window to end. It calls {{typescript: `redis.flushall()` || python: `redis.flushall()` || java: `redis.flushAll()`}} ({ref:flushall}), which deletes every key, and then expects a 200 ({ref:window-expect}).
+    why: |-
+      The test deletes the counter itself, so it proves that a request passes when there is no counter. The expiry could be wrong or missing, as in claim 4, and the test would stay green. A useful question for any test: if the code were broken, would this fail?
+
+      Fix: use a window of 1 second and wait for it to pass, or check that the key has an expiry after the first request.

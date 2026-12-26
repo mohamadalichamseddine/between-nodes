@@ -1,0 +1,42 @@
+{
+  "make-limiter":      ["rate_limit.py", "redis = create_redis(", "limiter = create_limiter("],
+  "open-redis":        ["rate_limit.py", "redis = create_redis("],
+  "exempt-check":      ["rate_limit.py", "if request.headers.get(\"X-Api-Key\""],
+  "pick-limit":        ["rate_limit.py", "limit = cfg.limit if"],
+  "counter-key":       ["rate_limit.py", "key = f\"rl:"],
+  "count-request":     ["rate_limit.py", "hit = limiter.hit("],
+  "over-limit":        ["rate_limit.py", "if hit.count > limit:"],
+  "retry-after":       ["rate_limit.py", "raise HTTPException(429,"],
+  "refuse":            ["rate_limit.py", "raise HTTPException(429,"],
+  "catch-block":       ["rate_limit.py", "except Exception:", "return"],
+  "serve":             ["rate_limit.py", "except Exception: >> return"],
+
+  "count-meaning":     ["strategies.py", "count: int"],
+  "reset-unit":        ["strategies.py", "reset_ms: int"],
+  "fixed-hit":         ["strategies.py", "count = self._redis.incr(", "return HitResult(count, reset_ms)"],
+  "incr":              ["strategies.py", "count = self._redis.incr("],
+  "first-request":     ["strategies.py", "if count == 1:"],
+  "incr-expire":       ["strategies.py", "count = self._redis.incr(", "background.submit("],
+  "expire":            ["strategies.py", "background.submit("],
+  "pttl":              ["strategies.py", "reset_ms = self._redis.pttl("],
+  "token-throws":      ["strategies.py", "raise NotImplementedError("],
+
+  "read-key":          ["client_id.py", "headers = dict(request.headers)", "api_key = headers.get("],
+  "key-client":        ["client_id.py", "if api_key:", "return ClientId(\"key\""],
+  "ip-client":         ["client_id.py", "return ClientId(\"ip\""],
+
+  "read-limit":        ["config.py", "limit=int(os.environ.get(\"SEARCH_RATE_LIMIT\""],
+  "read-anon-limit":   ["config.py", "anon_limit=int("],
+  "read-strategy":     ["config.py", "strategy=os.environ.get("],
+
+  "per-request-note":  ["app.py", "# Read the limits on every request"],
+  "per-request":       ["app.py", "rate_limit(load_rate_limit_config())("],
+
+  "new-connection":    ["redis_client.py", "return Redis.from_url("],
+
+  "same-limits":       ["test_rate_limit.py", "monkeypatch.setenv(\"SEARCH_RATE_LIMIT\"", "monkeypatch.setenv(\"SEARCH_ANON_LIMIT\""],
+  "header-defined":    ["test_rate_limit.py", "assert \"retry-after\" in"],
+  "window-test":       ["test_rate_limit.py", "def test_lets_requests_through_again", "@window-expect"],
+  "flushall":          ["test_rate_limit.py", "redis.flushall()  # the window"],
+  "window-expect":     ["test_rate_limit.py", "redis.flushall()  # the window >> assert search("]
+}

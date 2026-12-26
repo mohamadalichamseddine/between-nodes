@@ -1,0 +1,42 @@
+{
+  "make-limiter":      ["RateLimiter.java", "JedisPooled redis = RedisClients.create(", "this.strategy = LimiterStrategy.create("],
+  "open-redis":        ["RateLimiter.java", "JedisPooled redis = RedisClients.create("],
+  "exempt-check":      ["RateLimiter.java", "if (config.exemptKeys().contains("],
+  "pick-limit":        ["RateLimiter.java", "int limit = client.kind()"],
+  "counter-key":       ["RateLimiter.java", "String key = \"rl:"],
+  "count-request":     ["RateLimiter.java", "HitResult hit = strategy.hit("],
+  "over-limit":        ["RateLimiter.java", "if (hit.count() > limit) {"],
+  "retry-after":       ["RateLimiter.java", "response.setHeader(\"Retry-After\""],
+  "refuse":            ["RateLimiter.java", "response.setHeader(\"Retry-After\"", "return false;"],
+  "catch-block":       ["RateLimiter.java", "} catch (RuntimeException e) {", "return true;"],
+  "serve":             ["RateLimiter.java", "} catch (RuntimeException e) { >> return true;"],
+
+  "count-meaning":     ["HitResult.java", "long count,"],
+  "reset-unit":        ["HitResult.java", "long resetMs"],
+  "fixed-hit":         ["FixedWindowLimiter.java", "public HitResult hit(", "return new HitResult("],
+  "incr":              ["FixedWindowLimiter.java", "long count = redis.incr("],
+  "first-request":     ["FixedWindowLimiter.java", "if (count == 1) {"],
+  "incr-expire":       ["FixedWindowLimiter.java", "long count = redis.incr(", "CompletableFuture.runAsync("],
+  "expire":            ["FixedWindowLimiter.java", "CompletableFuture.runAsync("],
+  "pttl":              ["FixedWindowLimiter.java", "long resetMs = redis.pttl("],
+  "token-throws":      ["TokenBucketLimiter.java", "throw new UnsupportedOperationException("],
+
+  "read-key":          ["ClientId.java", "Map<String, String> headers = RequestHeaders.read(", "String apiKey = headers.get("],
+  "key-client":        ["ClientId.java", "if (apiKey != null", "return new ClientId(\"key\""],
+  "ip-client":         ["ClientId.java", "return new ClientId(\"ip\""],
+
+  "read-limit":        ["RateLimitConfig.java", "env.getProperty(\"SEARCH_RATE_LIMIT\""],
+  "read-anon-limit":   ["RateLimitConfig.java", "env.getProperty(\"SEARCH_ANON_LIMIT\""],
+  "read-strategy":     ["RateLimitConfig.java", "env.getProperty(\"RATE_LIMIT_STRATEGY\""],
+
+  "per-request-note":  ["RateLimitFilter.java", "// Read the limits on every request"],
+  "per-request":       ["RateLimitFilter.java", "var limiter = new RateLimiter("],
+
+  "new-connection":    ["RedisClients.java", "return new JedisPooled("],
+
+  "same-limits":       ["RateLimitTest.java", "\"SEARCH_RATE_LIMIT=3\"", "\"SEARCH_ANON_LIMIT=3\""],
+  "header-defined":    ["RateLimitTest.java", ".andExpect(header().exists(\"Retry-After\"))"],
+  "window-test":       ["RateLimitTest.java", "void letsRequestsThroughAgain", "@window-expect"],
+  "flushall":          ["RateLimitTest.java", "redis.flushAll();   // the window"],
+  "window-expect":     ["RateLimitTest.java", "redis.flushAll();   // the window >> search(\"k2\")"]
+}

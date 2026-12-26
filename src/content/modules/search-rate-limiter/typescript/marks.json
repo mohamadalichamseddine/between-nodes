@@ -1,0 +1,42 @@
+{
+  "make-limiter":      ["rateLimit.ts", "const redis = createRedis(", "const limiter = createLimiter("],
+  "open-redis":        ["rateLimit.ts", "const redis = createRedis("],
+  "exempt-check":      ["rateLimit.ts", "if (cfg.exemptKeys.includes("],
+  "pick-limit":        ["rateLimit.ts", "const limit = id.kind"],
+  "counter-key":       ["rateLimit.ts", "const key = `rl:"],
+  "count-request":     ["rateLimit.ts", "const { count, resetMs } = await"],
+  "over-limit":        ["rateLimit.ts", "if (count > limit) {"],
+  "retry-after":       ["rateLimit.ts", "res.setHeader('Retry-After'"],
+  "refuse":            ["rateLimit.ts", "res.setHeader('Retry-After'", "return;"],
+  "catch-block":       ["rateLimit.ts", "} catch (err) {", "next();"],
+  "serve":             ["rateLimit.ts", "} catch (err) { >> next();"],
+
+  "count-meaning":     ["strategies.ts", "count: number;"],
+  "reset-unit":        ["strategies.ts", "resetMs: number;"],
+  "fixed-hit":         ["strategies.ts", "async hit(key", "return { count, resetMs };"],
+  "incr":              ["strategies.ts", "const count = await this.redis.incr("],
+  "first-request":     ["strategies.ts", "if (count === 1) {"],
+  "incr-expire":       ["strategies.ts", "const count = await this.redis.incr(", "this.redis.expire("],
+  "expire":            ["strategies.ts", "this.redis.expire("],
+  "pttl":              ["strategies.ts", "const resetMs = await this.redis.pttl("],
+  "token-throws":      ["strategies.ts", "throw new Error('token bucket"],
+
+  "read-key":          ["clientId.ts", "const apiKey = req.headers["],
+  "key-client":        ["clientId.ts", "if (typeof apiKey", "return { kind: 'key'"],
+  "ip-client":         ["clientId.ts", "return { kind: 'ip'"],
+
+  "read-limit":        ["config.ts", "limit: Number(process.env.SEARCH_RATE_LIMIT"],
+  "read-anon-limit":   ["config.ts", "anonLimit: Number("],
+  "read-strategy":     ["config.ts", "strategy: (process.env."],
+
+  "per-request-note":  ["app.ts", "// Read the limits on every request"],
+  "per-request":       ["app.ts", "app.use('/v1/search', (req, res, next)"],
+
+  "new-connection":    ["redis.ts", "const client = new Redis("],
+
+  "same-limits":       ["rateLimit.test.ts", "process.env.SEARCH_RATE_LIMIT", "process.env.SEARCH_ANON_LIMIT"],
+  "header-defined":    ["rateLimit.test.ts", "expect(res.headers['retry-after'])"],
+  "window-test":       ["rateLimit.test.ts", "it('lets requests through again", "@window-expect"],
+  "flushall":          ["rateLimit.test.ts", "await redis.flushall(); // the window"],
+  "window-expect":     ["rateLimit.test.ts", "await redis.flushall(); // the window >> await request(app)"]
+}
