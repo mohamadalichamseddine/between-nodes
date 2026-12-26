@@ -1,0 +1,64 @@
+---
+import type { GetStaticPaths } from 'astro';
+import CodeLanguage from '../../components/CodeLanguage.astro';
+import Contents from '../../components/Contents.astro';
+import SaveHint from '../../components/SaveHint.astro';
+import Workspace from '../../components/Workspace.astro';
+import Base from '../../layouts/Base.astro';
+import { ALL_LESSONS, INTRODUCTION } from '../../lib/curriculum.ts';
+import { renderMarkdown } from '../../lib/markdown.ts';
+import { fullTitle, getLessons, getLinker, getModule, getModules, getSnippets } from '../../lib/site.ts';
+
+export const getStaticPaths = (async () => {
+  const written = await getLessons();
+  return ALL_LESSONS.filter((l) => written.has(l.slug)).map((plan) => ({
+    params: { slug: plan === INTRODUCTION ? undefined : plan.slug },
+    props: { plan },
+  }));
+}) satisfies GetStaticPaths;
+
+const { plan } = Astro.props;
+const lesson = (await getLessons()).get(plan.slug)!;
+const { summary, module: moduleSlug, concept, technology } = lesson.data;
+const module = moduleSlug ? await getModule(moduleSlug) : undefined;
+const languages = module?.languages ?? lesson.data.languages;
+const { html, headings } = renderMarkdown(lesson.body ?? '', { link: await getLinker(), ...(languages && { languages }), ...(module && { marks: module.marks }) });
+
+const related = [
+  { name: 'Module review', problems: await getModules() },
+  { name: 'Snippet review', problems: await getSnippets() },
+].flatMap(({ name, problems }) => problems
+  .filter((p) => (concept && p.concepts.includes(concept)) || (technology && p.technologies.includes(technology)))
+  .map((p) => ({ ...p, name })));
+const sections = headings.filter((h) => h.level === 2);
+if (related.length) sections.push({ id: 'practice', level: 2, html: 'Practice this' });
+---
+<Base title={plan.title} description={summary} section="lessons">
+  <Workspace module={module}>
+    <Contents slot="contents" current={plan.slug} sections={sections} />
+    <h1>{plan.title}</h1>
+    {plan !== INTRODUCTION && <p class="lead">{summary}</p>}
+    {languages && <CodeLanguage languages={languages} />}
+    <div class="prose" set:html={html} />
+    {related.length > 0 && (
+      <section>
+        <h2 id="practice" class="node">Practice this</h2>
+        <ul>{related.map((p) => <li>{p.name}: <a href={p.href}>{fullTitle(p)}</a></li>)}</ul>
+      </section>
+    )}
+    {plan !== INTRODUCTION && (
+      <p class="finish"><button type="button" class="button plain complete" data-lesson={plan.slug} aria-pressed="false">Mark as complete</button> <span class="complete-note"></span></p>
+      <div class="complete-hint" hidden><SaveHint /></div>
+    )}
+  </Workspace>
+</Base>
+
+<script>
+  import { startLesson } from '../../scripts/lesson.ts';
+  startLesson();
+</script>
+
+<style>
+  .finish { margin-top: 44px; padding-top: 28px; border-top: 1px solid var(--line); }
+  .complete-note { margin-left: 12px; }
+</style>

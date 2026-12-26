@@ -1,0 +1,58 @@
+---
+/** The planned lessons. When one is written, take it off this page and add it to src/lib/curriculum.ts. */
+import Contents from '../../components/Contents.astro';
+import Workspace from '../../components/Workspace.astro';
+import Base from '../../layouts/Base.astro';
+
+const planned = [
+  { group: 'Data at scale', topics: [
+    ['Caching', 'How do you serve reads fast without serving wrong data?'],
+    ['Replication', 'You just saved it. Why might the next read not find it?'],
+    ['Sharding', "What do you do when one database can't hold all the data?"],
+  ] },
+  { group: 'Services working together', topics: [
+    ['Message queues', 'How do services hand over work when either side can fail?'],
+    ['Transactions across services', 'How do you undo step 1 when step 3 fails somewhere else?'],
+    ['Leader election', 'How do machines agree on who is in charge?'],
+  ] },
+  { group: 'Staying up under load', topics: [
+    ['Rate limiting', 'How do you stop one client from slowing down everyone else?'],
+    ['Circuit breakers', 'What do you do when a service you depend on keeps failing?'],
+    ['Connection pooling', 'Why can more servers make the database slower?'],
+  ] },
+  { group: 'Changing a live system', topics: [
+    ['API design', 'How do you change an API without breaking its clients?'],
+    ['Data migrations', 'How do you change the data while old and new code both run?'],
+    ['Observability', 'How do you find out what happened across many machines?'],
+  ] },
+];
+---
+<Base title="Coming soon" description="The lessons planned next on Between Nodes." section="lessons">
+  <Workspace>
+    <Contents slot="contents" current="coming-soon" sections={[]} />
+    <h1>Coming soon</h1>
+    <p class="lead">These lessons are planned, each with exercises to practice it. The order isn't decided yet.</p>
+    {planned.map(({ group, topics }) => (
+      <section>
+        <h2>{group}</h2>
+        <dl>{topics.map(([name, question]) => <div><dt>{name}</dt><dd>{question}</dd></div>)}</dl>
+      </section>
+    ))}
+    <p class="wish">Missing something? <a href="/contact/">Tell me what you'd like to learn</a>.</p>
+  </Workspace>
+</Base>
+
+<script>
+  import { startLesson } from '../../scripts/lesson.ts';
+  startLesson();
+</script>
+
+<style>
+  h2 { margin: 30px 0 4px; font-size: 20px; }
+  dl { margin: 0; border-top: 1px solid var(--line); }
+  dl div { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 2px 20px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  dt { font-weight: 600; }
+  dd { margin: 0; color: var(--slate); }
+  .wish { margin-top: 30px; }
+  @container (max-width: 520px) { dl div { grid-template-columns: minmax(0, 1fr); } }
+</style>
