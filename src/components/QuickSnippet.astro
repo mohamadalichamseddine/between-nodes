@@ -6,7 +6,7 @@ import SnippetCode from './SnippetCode.astro';
 interface Props { snippet: Snippet }
 const { snippet: s } = Astro.props;
 ---
-<section class="quick" data-key={s.key} data-answer={String(s.answer)}>
+<section class="quick" data-answer={String(s.answer)}>
   <SnippetCode snippet={s} label="Code" />
   <div class="ask">
     <div class="about" set:html={s.context} />
@@ -24,12 +24,11 @@ const { snippet: s } = Astro.props;
 <script>
   import { $$, must } from '../scripts/dom.ts';
   import { startLanguage } from '../scripts/language.ts';
-  import { updateProgress } from '../scripts/storage.ts';
+  // Only a taste: it isn't saved, so the snippet is marked as done only when it's answered on its own page.
   $$('.quick').forEach((root) => {
     const buttons = $$<HTMLButtonElement>('.answers button', root);
     buttons.forEach((b) => b.addEventListener('click', () => {
       const right = b.dataset['value'] === root.dataset['answer'], told = must('.told', root);
-      updateProgress((p) => { p.snippets[root.dataset['key']!] = right ? 'right' : 'wrong'; });
       buttons.forEach((x) => { x.disabled = true; x.classList.toggle('chosen', x === b); });
       must('.outcome b', told).textContent = right ? 'Correct.' : 'Wrong.';
       told.className = `told ${right ? 'right' : 'wrong'}`;
