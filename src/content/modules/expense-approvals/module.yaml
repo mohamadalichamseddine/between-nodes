@@ -1,0 +1,114 @@
+id: M5
+title: Expense Approvals
+summary: Lets managers approve expenses within a team's budget and pays them back to the employees.
+technologies: [PostgreSQL]
+concepts: [Isolation, Locks, Idempotency, Replication]
+minutes: 45
+
+# What calls the functions that nothing in the module calls.
+notes:
+  python:
+    submit_expense: "FastAPI calls it for each POST /teams/{team_id}/expenses."
+    show_expense: "FastAPI calls it for each GET /expenses/{expense_id}."
+    approve_expense: "FastAPI calls it for each POST /expenses/{expense_id}/approve."
+    reject_expense: "FastAPI calls it for each POST /expenses/{expense_id}/reject."
+    raise_team_budget: "FastAPI calls it for each POST /teams/{team_id}/budget/raise."
+    team_report: "FastAPI calls it for each GET /teams/{team_id}/report."
+    pay_batch: "The payer worker runs it every 30 seconds."
+  java:
+    main: "Java runs it once, when an instance starts."
+    ExpenseController: "Spring creates one when an instance starts."
+    submitExpense: "Spring calls it for each POST /teams/{teamId}/expenses."
+    showExpense: "Spring calls it for each GET /expenses/{expenseId}."
+    approveExpense: "Spring calls it for each POST /expenses/{expenseId}/approve."
+    rejectExpense: "Spring calls it for each POST /expenses/{expenseId}/reject."
+    raiseTeamBudget: "Spring calls it for each POST /teams/{teamId}/budget/raise."
+    teamReport: "Spring calls it for each GET /teams/{teamId}/report."
+    Payer: "The payer worker uses it every 30 seconds."
+    payBatch: "The payer worker runs it every 30 seconds."
+  typescript:
+    payBatch: "The payer worker runs it every 30 seconds."
+
+question: |-
+  I've just taken over expense-service. Employees submit expenses, managers approve them within the team's budget, and a worker pays them back. It runs as 6 instances plus 2 workers, on PostgreSQL with one replica (see the README, which also lists five things that must always be true).
+
+  The last weeks of the year are the busiest: everybody submits what's left, and managers approve dozens of expenses in a row, often several managers of one team at the same time. Last year, some numbers didn't add up afterwards, and nobody found out why.
+
+  The previous developer chose a different isolation level for almost every function, and I can't tell whether that was careful or accidental. For each function, I need to know what happens when two of them run at the same moment. I'd also like to know what a manager sees right after approving, what happens to emails and payments when a transaction is rolled back, and whether an employee can be paid twice.
+
+  Please explain how the code behaves, and point to the exact lines that support each claim. I'm not asking for changes yet.
+
+claims:
+  - answer: false
+    claim: |-
+      `approve` runs at the repeatable read level ({ref:approve-level}), so the limit and the total can't change while it decides. That's why two managers who approve two different expenses of one team at the same moment can't exceed the budget together.
+    evidence: |-
+      Each transaction adds up the approved expenses as they were when it started ({ref:sum-spent}), so neither sees the other's approval. Then each one updates only its own expense ({ref:mark-approved}). At this level PostgreSQL reports a conflict only when two transactions change the **same row**, and here they don't.
+    why: |-
+      The first sentence is true, and it's exactly the problem. The numbers can't change *for this transaction*, while they do change in the database. The budget is 1,000, nothing is spent, and two expenses of 800 are approved at the same moment. Both transactions see 0 spent, both pass the check, and the team has spent 1,600. This is called **write skew**.
+
+      Fix: run `approve` at the serializable level. The code that runs a stopped transaction again already exists ({ref:retry}).
+  - answer: true
+    claim: |-
+      If one manager approves an expense while another one rejects the same expense at the same moment, only one decision counts. The other manager is told "already decided".
+    evidence: |-
+      Both write the same row, so one of them has to wait for the other. If the approval is first, `reject` finds that the row is no longer `submitted` and changes nothing ({ref:reject-condition}, {ref:reject-refuse}). If the rejection is first, PostgreSQL stops the approval with a serialization failure. {{python: `run_transaction` || `runTransaction`}} runs it again ({ref:retry}), and now it reads the new status ({ref:check-waiting}).
+    why: |-
+      The two functions protect themselves in different ways, and both work. `reject` puts the check into the `UPDATE` itself. `approve` checks first and writes later, but at the repeatable read level PostgreSQL refuses to overwrite a row that somebody else has just changed.
+  - answer: false
+    claim: |-
+      {{python: `raise_budget` || `raiseBudget`}} reads the limit, adds to it and writes it back, all in one transaction. So if two managers raise the same budget at the same moment, by 500 and by 300, the team gets both raises.
+    evidence: |-
+      It runs at the default level, read committed ({ref:raise-run}, {ref:default-level}). A plain `SELECT` locks nothing ({ref:raise-read}). The new limit is calculated in {{python: Python || typescript: TypeScript || java: Java}} ({ref:raise-add}) and written as a finished number ({ref:raise-write}).
+    why: |-
+      Both read 1,000. One writes 1,500, the other waits for it and then writes 1,300. The first raise is gone. This is a **lost update**, and nobody gets an error, so running it again doesn't help either. The history shows both raises ({ref:raise-history}), which makes it look even stranger.
+
+      Fix: let the database do the addition: {{python: `SET limit_cents = limit_cents + %s … RETURNING limit_cents` || typescript: `SET limit_cents = limit_cents + $1 … RETURNING limit_cents` || java: `SET limit_cents = limit_cents + ? … RETURNING limit_cents`}}.
+  - answer: true
+    claim: |-
+      An employee has 4 expenses waiting and submits two more at the same moment, from two browser tabs. Both requests may count 4, but only one of the two expenses is saved.
+    evidence: |-
+      `submit` runs at the serializable level ({ref:submit-level}). PostgreSQL then also remembers what each transaction has **read**. Each one counted rows that the other one was changing ({ref:count-waiting}, {ref:insert-expense}), so PostgreSQL stops one of them. {{python: `run_transaction` || `runTransaction`}} runs it again, it counts 5 and refuses ({ref:refuse-waiting}).
+    why: |-
+      It's the same situation as with the two approvals: check a rule over several rows, then write a row the other one doesn't touch. The difference is the level. Serializable is the only one that catches it. The code that runs the transaction again belongs to it, because otherwise the employee would see an error.
+  - answer: false
+    claim: |-
+      The confirmation email is sent inside the transaction ({ref:send-mail}). If the transaction is rolled back, the email isn't sent either. So nobody gets an email about an expense that was never saved.
+    evidence: |-
+      {{python: `mail.send` || typescript: `sendMail` || java: `Mail.send`}} is a request to another service ({ref:mail-post}), and it leaves at once. A rollback only undoes changes in PostgreSQL. At the serializable level, a transaction can be stopped as late as the commit ({ref:commit-here}), after the email is gone.
+    why: |-
+      Take the two browser tabs again. The transaction that gets stopped has already sent "We received your expense 80". Its second run counts 5 and refuses, so expense 80 doesn't exist. If the second run succeeds instead, the employee gets two emails with two different numbers.
+
+      Fix: send the email after {{python: `run_transaction` || `runTransaction`}} has returned. If it must never get lost, save it in a table in the same transaction and let a worker send it.
+  - answer: false
+    claim: |-
+      When the approve request answers, the approval is already committed. A manager who opens the expense right after that sees `approved`.
+    evidence: |-
+      The approval is committed on the primary, but `find` reads from the replica ({ref:find-replica}). The replica gets each change a moment later.
+    why: |-
+      The first sentence is true, the second doesn't follow from it. Usually the delay is a few milliseconds. When the primary is busy, it can be seconds. The manager then sees `submitted`, clicks "approve" again and gets "already decided".
+
+      Fix: read this page from the primary. The replica is fine for pages where slightly old data does no harm.
+  - answer: true
+    claim: |-
+      The report runs two queries, one for the total and one for the list. Even if an expense is approved between the two, the total matches the list.
+    evidence: |-
+      The report's transaction runs at the repeatable read level ({ref:report-level}). Both queries ({ref:report-total}, {ref:report-lines}) see the data of the same moment, so an approval in between is visible to neither of them.
+    why: |-
+      This is what repeatable read is good for: reading several things that belong together. At the default level, the second query could already include the new expense. The report can still be a little old, because it's read from the replica. But old and inconsistent are two different things: every number in it is from the same moment.
+  - answer: true
+    claim: |-
+      If both workers run at the same moment, they never pick the same expense, and neither has to wait for the other.
+    evidence: |-
+      `FOR UPDATE` locks the rows a worker has picked until its transaction ends. `SKIP LOCKED` tells the other worker to leave out locked rows instead of waiting for them ({ref:pick-batch}).
+    why: |-
+      Both halves need their own words in the query. Without `FOR UPDATE`, both workers would read the same ten expenses. Without `SKIP LOCKED`, the second worker would wait until the first has made all its payments. This is the usual way to build a simple queue in PostgreSQL.
+  - answer: false
+    claim: |-
+      A worker pays up to 10 expenses in one transaction. If the 4th payment times out, everything is rolled back, and the first three are `approved` again. The next run sends them to the provider again, so these three employees are paid twice.
+    evidence: |-
+      Each payment carries a key made from the expense's number ({ref:pay-call}, {ref:send-key}), so it's the same key in every run. The provider doesn't pay again for a key it already knows (README).
+    why: |-
+      Everything is true except the last few words. The three payments really happened, the rollback really forgets them, and they really are sent again. But a repeated request with the same key has no second effect. It even helps the 4th expense: nobody knows whether that payment went through, and sending it again with the same key is the right way to find out.
+
+      A new random key for each attempt would turn this claim into the truth.
