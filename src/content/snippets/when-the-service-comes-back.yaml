@@ -1,0 +1,60 @@
+id: 13
+title: When the service comes back
+kind: change
+technologies: [HTTP API]
+concepts: [Retries, Timeouts]
+context: 200 instances call the same price service. When it goes down, all of their calls start to fail at the same moment.
+statement: >-
+  When the price service comes back after a short outage, our instances don't
+  all call it at the same moment.
+answer: false
+why: |-
+  Waiting longer after each failure is a good idea: a service in trouble gets fewer calls. But it doesn't spread them.
+
+  All 200 instances failed at the same moment, so they all wait 1 second, then 2, then 4. They still arrive together, only in waves that are further apart. The service comes back, gets 200 calls at once, and may go down again.
+
+  The fix is to wait a random time, for example anything between 0 and the current limit. The calls are then spread over the whole wait.
+idea: |-
+  **Backoff means fewer calls, jitter means spread calls.** Jitter is the random part of a wait, and you need both.
+lessons: [idempotency-and-retries]
+code:
+  python: |2
+     def get_price(product_id: str) -> int:
+         for attempt in range(6):
+             try:
+                 return prices.get(product_id, timeout=1)
+             except ServiceDown:
+    -            sleep(1)
+    +            # 1, 2, 4, 8, 16, then 32 seconds
+    +            sleep(2 ** attempt)
+         raise PriceUnavailable(product_id)
+  java: |2
+     long getPrice(String productId)
+             throws InterruptedException {
+         for (int attempt = 0; attempt < 6; attempt++) {
+             try {
+                 return prices.get(
+                     productId, Duration.ofSeconds(1));
+             } catch (ServiceDown e) {
+    -            Thread.sleep(1000);
+    +            // 1, 2, 4, 8, 16, then 32 seconds
+    +            Thread.sleep(1000L << attempt);
+             }
+         }
+         throw new PriceUnavailable(productId);
+     }
+  typescript: |2
+     async function getPrice(productId: string) {
+       for (let attempt = 0; attempt < 6; attempt++) {
+         try {
+           return await prices.get(
+             productId, { timeoutMs: 1000 });
+         } catch (e) {
+           if (!(e instanceof ServiceDown)) throw e;
+    -      await sleep(1000);
+    +      // 1, 2, 4, 8, 16, then 32 seconds
+    +      await sleep(1000 * 2 ** attempt);
+         }
+       }
+       throw new PriceUnavailable(productId);
+     }

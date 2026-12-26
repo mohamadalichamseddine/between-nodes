@@ -1,0 +1,95 @@
+---
+import { fullTitle, type Problem } from '../lib/site.ts';
+import SaveHint from './SaveHint.astro';
+import Tags from './Tags.astro';
+
+interface Props { problems: Problem[] }
+const { problems } = Astro.props;
+const all = (pick: (p: Problem) => string[]) => [...new Set(problems.flatMap(pick))].sort();
+const groups = [['Technology', all((p) => p.technologies)], ['Concept', all((p) => p.concepts)]] as const;
+const withType = problems.some((p) => p.type);
+---
+<div class="problems">
+  <div class="tools">
+    <div class="filter">
+      <button type="button" class="quiet filter-button" aria-expanded="false">Filter by tag</button>
+      <div class="menu" hidden>
+        {groups.map(([name, tags]) => (
+          <fieldset>
+            <legend>{name}</legend>
+            {tags.map((t) => <label><input type="checkbox" value={t} /> {t}</label>)}
+          </fieldset>
+        ))}
+      </div>
+    </div>
+    <span class="chips"></span>
+    <label class="switch">Show tags <input type="checkbox" role="switch" /></label>
+  </div>
+  <table>
+    <thead><tr><th class="status"><span>Status</span></th><th>Title</th>{withType && <th class="type">Type</th>}</tr></thead>
+    <tbody>
+      {problems.map((p) => (
+        <tr data-key={p.key} data-tags={JSON.stringify([...p.technologies, ...p.concepts])}>
+          <td class="status"><span class="dot" aria-hidden="true"></span><span class="sr status-text">Not started</span></td>
+          <td>
+            <a href={p.href}>{fullTitle(p)}</a>
+            {p.about && <small>{p.minutes ? `${p.about.replace(/\.$/, '')} (Time: ${p.minutes} mins)` : p.about}</small>}
+            <Tags technologies={p.technologies} concepts={p.concepts} />
+          </td>
+          {withType && <td class="type">{p.type}</td>}
+        </tr>
+      ))}
+    </tbody>
+  </table>
+  <div class="visit-note" hidden><SaveHint /></div>
+  <p class="nothing" hidden>Nothing has these tags. Remove one to see more.</p>
+</div>
+
+<script>
+  import { $$ } from '../scripts/dom.ts';
+  import { startProblemList } from '../scripts/problem-list.ts';
+  $$('.problems').forEach(startProblemList);
+</script>
+
+<style is:global>
+  .problems .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; }
+  .problems .filter { position: relative; }
+  .problems .filter-button[aria-expanded=true] { border-color: var(--blue); color: var(--blue); }
+  .problems .menu { position: absolute; z-index: 3; top: calc(100% + 6px); left: 0; width: min(420px, calc(100vw - 36px)); display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; background: var(--paper); border: 1px solid var(--line); border-radius: 9px; padding: 14px 16px; box-shadow: 0 10px 30px var(--shadow); }
+  .problems .menu fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  .problems .menu legend { font-weight: 600; font-size: 14.5px; padding: 0; margin-bottom: 4px; }
+  .problems .menu label { display: flex; align-items: center; gap: 9px; padding: 4px 0; font-size: 15px; cursor: pointer; }
+  .problems .menu input { accent-color: var(--blue); width: 16px; height: 16px; margin: 0; }
+  .problems .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .problems .chip { border: 0; border-radius: 6px; background: var(--blue-soft); padding: 4px 10px; font-size: 14.5px; cursor: pointer; }
+  .problems .chip:hover { text-decoration: line-through; }
+  .problems .switch { display: flex; align-items: center; gap: 9px; margin-left: auto; font-size: 15px; cursor: pointer; }
+  .problems .switch input { appearance: none; width: 36px; height: 20px; margin: 0; border-radius: 10px; background: var(--number); position: relative; cursor: pointer; transition: background .15s; }
+  .problems .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--paper); transition: left .15s; }
+  .problems .switch input:checked { background: var(--button); }
+  .problems .switch input:checked::after { left: 19px; background: #fff; }
+  .problems table { width: 100%; border-collapse: collapse; }
+  .problems th { text-align: left; font-weight: 600; font-size: 14.5px; color: var(--slate); padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .problems td { padding: 11px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .problems tbody tr { position: relative; }
+  .problems tbody tr:hover { background: var(--mist); }
+  .problems .status { width: 76px; }
+  .problems td.status .dot { margin: 5px 0 0 8px; }
+  .problems .dot.started { border-color: var(--blue); }
+  .problems .dot.score { width: auto; height: auto; border: 0; border-radius: 0; margin: 3px 0 0 8px; font: 600 15px/1.5 var(--sans); color: var(--ink); }
+  .problems .type { width: 110px; color: var(--slate); font-size: 15px; }
+  .problems td a { font-weight: 600; color: inherit; text-decoration: none; }
+  .problems td a::after { content: ""; position: absolute; inset: 0; } /* the whole row is the link */
+  .problems tr:hover td a { color: var(--blue); }
+  .problems small { display: block; font-size: 15px; color: var(--slate); }
+  .problems .tags { margin: 6px 0 1px; }
+  .problems .tags li { font-size: 13.5px; padding: 1px 9px; }
+  .problems .nothing { padding: 26px 12px; color: var(--slate); }
+  @media (max-width: 760px) {
+    .problems .type { display: none; }
+    .problems th, .problems td { padding-left: 6px; padding-right: 6px; }
+    .problems .status { width: 44px; }
+    .problems th.status span { display: none; }
+    .problems td.status .dot { margin-left: 0; }
+  }
+</style>

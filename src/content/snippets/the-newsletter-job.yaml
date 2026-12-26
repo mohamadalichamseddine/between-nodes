@@ -1,0 +1,80 @@
+id: 7
+title: The newsletter job
+kind: claim
+technologies: [Redis]
+concepts: [Locks, Timeouts]
+context: Every instance calls this function once a minute. Sending an issue to all subscribers usually takes 3 minutes. The lock disappears after 5 minutes, so that a crashed instance can't block the newsletter forever.
+statement: >-
+  One day the email service is slow and sending takes 10 minutes. Every
+  subscriber still gets the issue only once.
+answer: false
+why: |-
+  The lock is gone after 5 minutes, whether the work is finished or not. Nobody tells the instance that is sending, and it carries on.
+
+  At the next minute, another instance calls the function. The issue isn't marked as sent yet, the lock is free, and it starts again from the first subscriber. Now two instances are sending, and people get the same issue twice.
+
+  Extending the lock while the work runs makes this rarer, but an instance that hangs for a while can't extend it. The real fix is to make a second run harmless: save one row per issue and subscriber before sending, and skip everyone who already has one.
+idea: |-
+  **A lock that expires is a promise with a time limit.** After that, two instances can believe they have it, so the work must be safe to do twice.
+lessons: [distributed-locks]
+code:
+  python: |
+    def send_if_due(issue: Issue):
+        token = str(uuid4())
+        locked = redis.set(
+            "lock:newsletter", token, nx=True, ex=300)
+        if not locked:
+            return  # another instance is sending
+
+        try:
+            if issues.is_sent(issue.id):
+                return
+            for person in subscribers.all():
+                mailer.send(person.email, issue.text)
+            issues.mark_as_sent(issue.id)
+        finally:
+            # Deletes the lock only if it's still ours.
+            redis.eval(DELETE_IF_EQUAL, 1,
+                       "lock:newsletter", token)
+  java: |
+    void sendIfDue(Issue issue) {
+        String token = UUID.randomUUID().toString();
+        String locked = redis.set("lock:newsletter", token,
+            SetParams.setParams().nx().ex(300));
+        if (locked == null) {
+            return; // another instance is sending
+        }
+
+        try {
+            if (issues.isSent(issue.id())) {
+                return;
+            }
+            for (Person person : subscribers.all()) {
+                mailer.send(person.email(), issue.text());
+            }
+            issues.markAsSent(issue.id());
+        } finally {
+            // Deletes the lock only if it's still ours.
+            redis.eval(DELETE_IF_EQUAL,
+                List.of("lock:newsletter"), List.of(token));
+        }
+    }
+  typescript: |
+    async function sendIfDue(issue: Issue) {
+      const token = randomUUID();
+      const locked = await redis.set(
+        'lock:newsletter', token, 'EX', 300, 'NX');
+      if (!locked) return; // another instance is sending
+
+      try {
+        if (await issues.isSent(issue.id)) return;
+        for (const person of await subscribers.all()) {
+          await mailer.send(person.email, issue.text);
+        }
+        await issues.markAsSent(issue.id);
+      } finally {
+        // Deletes the lock only if it's still ours.
+        await redis.eval(DELETE_IF_EQUAL, 1,
+          'lock:newsletter', token);
+      }
+    }

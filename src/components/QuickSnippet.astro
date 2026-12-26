@@ -1,0 +1,57 @@
+---
+/** One snippet for the home page: the code, the claim and two buttons. The answer shows at once. */
+import type { Snippet } from '../lib/site.ts';
+import SnippetCode from './SnippetCode.astro';
+
+interface Props { snippet: Snippet }
+const { snippet: s } = Astro.props;
+---
+<section class="quick" data-key={s.key} data-answer={String(s.answer)}>
+  <SnippetCode snippet={s} label="Code" />
+  <div class="ask">
+    <div class="about" set:html={s.context} />
+    <p class="label">Claim</p>
+    <div class="says" set:html={s.statement} />
+    <p class="answers"><button type="button" class="button plain" data-value="true">True</button> <button type="button" class="button plain" data-value="false">False</button></p>
+    <div class="told" role="status" hidden>
+      <p class="outcome"><b></b> The claim is {String(s.answer)}.</p>
+      <Fragment set:html={s.idea} />
+      <p><a href={s.href}>Open the snippet</a> to read the full explanation.</p>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { $$, must } from '../scripts/dom.ts';
+  import { startLanguage } from '../scripts/language.ts';
+  import { updateProgress } from '../scripts/storage.ts';
+  $$('.quick').forEach((root) => {
+    const buttons = $$<HTMLButtonElement>('.answers button', root);
+    buttons.forEach((b) => b.addEventListener('click', () => {
+      const right = b.dataset['value'] === root.dataset['answer'], told = must('.told', root);
+      updateProgress((p) => { p.snippets[root.dataset['key']!] = right ? 'right' : 'wrong'; });
+      buttons.forEach((x) => { x.disabled = true; x.classList.toggle('chosen', x === b); });
+      must('.outcome b', told).textContent = right ? 'Correct.' : 'Wrong.';
+      told.className = `told ${right ? 'right' : 'wrong'}`;
+      told.hidden = false;
+    }));
+  });
+  startLanguage();
+</script>
+
+<style>
+  .quick { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+  .quick :global(pre) { font-size: clamp(9.5px, calc((100cqw - var(--gutter) - 20px) / (var(--max) * .61)), 12.5px); }
+  .ask { font-size: 15px; line-height: 1.55; padding-top: 6px; }
+  .ask :global(p) { margin: 0 0 12px; }
+  .about { color: var(--slate); }
+  .ask .label { margin: 0 0 2px; font-size: 14px; }
+  .answers { display: flex; gap: 10px; }
+  .answers .button { padding: 5px 20px; }
+  .answers .button.chosen { background: var(--blue-soft); border-color: var(--blue); color: var(--blue); }
+  .told { border-left: 4px solid var(--right); padding-left: 12px; }
+  .told.wrong { border-color: var(--wrong); }
+  .outcome b { color: var(--right); }
+  .wrong .outcome b { color: var(--wrong); }
+  @media (max-width: 860px) { .quick { grid-template-columns: minmax(0, 1fr); gap: 14px; } }
+</style>

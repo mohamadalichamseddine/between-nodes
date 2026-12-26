@@ -1,0 +1,79 @@
+id: 5
+title: After the checkout
+kind: claim
+technologies: [MongoDB]
+concepts: [Replication, Consistency]
+context: The data is on three MongoDB servers, one primary and two copies. With `majority`, the insert returns only once two of the three have the order. "Secondary preferred" sends reads to one of the copies.
+statement: >-
+  The page that opens after the checkout always finds the order, because most
+  servers already have it before the customer is redirected.
+answer: false
+why: |-
+  "Most servers" means the primary and one copy. The page can be served by the **other** copy, which gets the order a little later. The customer sees "not found" right after paying, and it works when they reload. That's also why this bug is so hard to reproduce.
+
+  `majority` answers a different question: can this order still be lost if a server dies? It can't. It says nothing about where the order can already be read.
+
+  The fix is to read from the primary on this page. The other pages can keep reading from the copies.
+idea: |-
+  **Reading your own write.** Being saved safely and being visible everywhere are two different promises.
+lessons: ['mongodb#mongo-replica']
+code:
+  python: |
+    orders = db.get_collection(
+        "orders",
+        write_concern=WriteConcern("majority"),
+        read_preference=ReadPreference.SECONDARY_PREFERRED,
+    )
+
+    def checkout(cart: Cart):
+        order = {"items": cart.items, "total": cart.total}
+        order_id = orders.insert_one(order).inserted_id
+        return redirect(f"/orders/{order_id}")
+
+    def order_page(order_id: str):
+        order = orders.find_one({"_id": ObjectId(order_id)})
+        if order is None:
+            raise NotFound(order_id)
+        return render("order.html", order)
+  java: |
+    MongoCollection<Document> orders = db
+        .getCollection("orders")
+        .withWriteConcern(WriteConcern.MAJORITY)
+        .withReadPreference(
+            ReadPreference.secondaryPreferred());
+
+    Response checkout(Cart cart) {
+        Document order = new Document("items", cart.items())
+            .append("total", cart.total());
+        orders.insertOne(order);
+        return redirect("/orders/" + order.get("_id"));
+    }
+
+    Response orderPage(String orderId) {
+        Document order = orders
+            .find(eq("_id", new ObjectId(orderId))).first();
+        if (order == null) {
+            throw new NotFound(orderId);
+        }
+        return render("order.html", order);
+    }
+  typescript: |
+    const orders = db.collection('orders', {
+      writeConcern: { w: 'majority' },
+      readPreference: 'secondaryPreferred',
+    });
+
+    async function checkout(cart: Cart) {
+      const { insertedId } = await orders.insertOne({
+        items: cart.items, total: cart.total,
+      });
+      return redirect(`/orders/${insertedId}`);
+    }
+
+    async function orderPage(orderId: string) {
+      const order = await orders.findOne({
+        _id: new ObjectId(orderId),
+      });
+      if (!order) throw new NotFound(orderId);
+      return render('order.html', order);
+    }

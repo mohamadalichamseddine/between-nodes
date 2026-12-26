@@ -1,0 +1,59 @@
+id: 4
+title: Numbering invoices
+kind: claim
+technologies: [PostgreSQL]
+concepts: [Atomicity, Transactions]
+context: Everything in this function runs in one transaction. PostgreSQL fills in `number` by itself, from a sequence that counts 1, 2, 3 and so on.
+statement: >-
+  Each time a payment fails, one number is missing from the list of invoices.
+answer: true
+why: |-
+  The rollback removes the invoice, but the sequence doesn't go back. If invoice 101 fails, the next one gets 102, and there is never an invoice 101.
+
+  It's natural to think that a rollback undoes everything. A sequence is a deliberate exception: if it were part of the transaction, everyone who needs the next number would have to wait until this payment is finished.
+
+  For most tables, gaps don't matter. Where the numbers must have no gaps, keep the last number in a normal row and increase it in the same transaction. The price is that invoices are then created one at a time.
+idea: |-
+  **What a rollback doesn't undo.** Sequences, and everything outside the database: an email that was sent, or a call to another service.
+lessons: [atomicity]
+code:
+  python: |
+    def create_invoice(customer_id: int, total: int) -> int:
+        with transaction() as db:
+            number = db.execute(
+                """INSERT INTO invoices (customer_id, total)
+                   VALUES (%s, %s) RETURNING number""",
+                (customer_id, total),
+            ).fetchone()[0]
+
+            # If this fails, the transaction is rolled back.
+            payments.charge(customer_id, total)
+            return number
+  java: |
+    @Transactional
+    long createInvoice(long customerId, long total) {
+        long number = jdbc.queryForObject("""
+            INSERT INTO invoices (customer_id, total)
+            VALUES (?, ?) RETURNING number""",
+            Long.class, customerId, total);
+
+        // If this fails, the transaction is rolled back.
+        payments.charge(customerId, total);
+        return number;
+    }
+  typescript: |
+    async function createInvoice(
+      customerId: number, total: number,
+    ) {
+      return inTransaction(async (db) => {
+        const { rows } = await db.query(
+          `INSERT INTO invoices (customer_id, total)
+           VALUES ($1, $2) RETURNING number`,
+          [customerId, total],
+        );
+
+        // If this fails, the transaction is rolled back.
+        await payments.charge(customerId, total);
+        return rows[0].number;
+      });
+    }

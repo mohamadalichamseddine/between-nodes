@@ -1,0 +1,12 @@
+---
+import { LANGUAGES, type Language } from '../lib/languages.ts';
+interface Props { languages: Language[] }
+const { languages } = Astro.props;
+---
+{languages.length > 1
+  ? <select data-language aria-label="Programming language">{languages.map((id) => <option value={id}>{LANGUAGES[id].label}</option>)}</select>
+  : <span class="only">{LANGUAGES[languages[0]!].label}</span>}
+
+<style>
+  .only { font-size: 14px; color: var(--slate); font-weight: 400; }
+</style>

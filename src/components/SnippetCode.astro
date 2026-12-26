@@ -1,0 +1,37 @@
+---
+/** A snippet's code in every language, with the language picker above it. Whole lines always fit, on a phone too. */
+import type { Language } from '../lib/languages.ts';
+import type { Snippet } from '../lib/site.ts';
+import { MAX_LINE } from '../lib/snippet-view.ts';
+import LanguagePicker from './LanguagePicker.astro';
+
+interface Props { snippet: Snippet; label: string }
+const { snippet, label } = Astro.props;
+const languages = Object.keys(snippet.code) as Language[];
+---
+<div class="source">
+  <div class="source-head"><span>{label}</span><LanguagePicker languages={languages} /></div>
+  {languages.map((id, i) => (
+    <pre data-only={id} hidden={i > 0} style={`--max:${MAX_LINE}`}><code>{snippet.code[id]!.map((l, n) => (
+      <span class:list={['row', l.sign === '+' && 'added', l.sign === '-' && 'removed']}><u aria-hidden={l.sign === '' ? 'true' : undefined}>{l.sign === '' ? n + 1 : l.sign}</u><span set:html={l.html || ' '} /></span>
+    ))}</code></pre>
+  ))}
+</div>
+
+<style>
+  .source { container-type: inline-size; --gutter: 40px; }
+  .source-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-weight: 600; font-size: 15px; min-height: 34px; }
+  /* The text shrinks with the box so the longest allowed line always fits: no sideways scrolling. */
+  pre { margin: 0; padding: 10px 0; font-size: clamp(9.5px, calc((100cqw - var(--gutter) - 20px) / (var(--max) * .61)), 14px); }
+  .row { display: flex; }
+  .row u { flex: none; width: var(--gutter); padding-right: 12px; text-align: right; text-decoration: none; color: var(--number); user-select: none; }
+  .added { background: var(--added); }
+  .removed { background: var(--removed); }
+  .added u, .removed u { color: var(--ink); font-weight: 700; }
+  @media (max-width: 760px) {
+    .source { --gutter: 28px; margin: 0 -18px; }
+    .source-head { padding: 0 18px; }
+    pre { border-radius: 0; border-width: 1px 0; font-size: clamp(9.5px, calc((100cqw - 34px) / (var(--max) * .61)), 14px); }
+    .row u { padding-right: 8px; }
+  }
+</style>

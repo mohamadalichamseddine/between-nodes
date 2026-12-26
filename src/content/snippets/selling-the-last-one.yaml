@@ -1,0 +1,90 @@
+id: 6
+title: Selling the last one
+kind: change
+technologies: [PostgreSQL]
+concepts: [Atomicity, Locks]
+context: Many instances sell the same products at the same moment. `FOR UPDATE` locks the row until the transaction ends.
+statement: >-
+  One query instead of two, with the same promise as before: the stock never
+  goes below zero.
+answer: true
+why: |-
+  The change removes a lock, which looks dangerous. But an `UPDATE` locks the row by itself while it changes it.
+
+  Say one item is left, and two instances sell it at the same moment. One `UPDATE` goes first and sets the stock to 0. The other waits for that row, and then PostgreSQL checks `stock > 0` **again**, on the new value. It no longer matches, no row is changed, and the code sees 0 and answers "sold out".
+
+  You need `FOR UPDATE` when your own code has to decide something between reading and writing. Here the whole decision fits into the `UPDATE`.
+idea: |-
+  **Check and change in one step.** The safest gap between a check and a change is no gap.
+lessons: [atomicity]
+code:
+  python: |2
+     def take_one(product_id: int):
+         with transaction() as db:
+    -        stock = db.execute(
+    -            """SELECT stock FROM products
+    -               WHERE id = %s FOR UPDATE""",
+    -            (product_id,),
+    -        ).fetchone()[0]
+    -        if stock == 0:
+    -            raise SoldOut(product_id)
+    -        db.execute(
+    -            """UPDATE products SET stock = stock - 1
+    -               WHERE id = %s""",
+    -            (product_id,),
+    -        )
+    +        result = db.execute(
+    +            """UPDATE products SET stock = stock - 1
+    +               WHERE id = %s AND stock > 0""",
+    +            (product_id,),
+    +        )
+    +        if result.rowcount == 0:
+    +            raise SoldOut(product_id)
+  java: |2
+     @Transactional
+     void takeOne(long productId) {
+    -    long stock = jdbc.queryForObject("""
+    -        SELECT stock FROM products
+    -        WHERE id = ? FOR UPDATE""",
+    -        Long.class, productId);
+    -    if (stock == 0) {
+    -        throw new SoldOut(productId);
+    -    }
+    -    jdbc.update("""
+    -        UPDATE products SET stock = stock - 1
+    -        WHERE id = ?""",
+    -        productId);
+    +    int changed = jdbc.update("""
+    +        UPDATE products SET stock = stock - 1
+    +        WHERE id = ? AND stock > 0""",
+    +        productId);
+    +    if (changed == 0) {
+    +        throw new SoldOut(productId);
+    +    }
+     }
+  typescript: |2
+     async function takeOne(productId: number) {
+       await inTransaction(async (db) => {
+    -    const { rows } = await db.query(
+    -      `SELECT stock FROM products
+    -       WHERE id = $1 FOR UPDATE`,
+    -      [productId],
+    -    );
+    -    if (rows[0].stock === 0) {
+    -      throw new SoldOut(productId);
+    -    }
+    -    await db.query(
+    -      `UPDATE products SET stock = stock - 1
+    -       WHERE id = $1`,
+    -      [productId],
+    -    );
+    +    const { rowCount } = await db.query(
+    +      `UPDATE products SET stock = stock - 1
+    +       WHERE id = $1 AND stock > 0`,
+    +      [productId],
+    +    );
+    +    if (rowCount === 0) {
+    +      throw new SoldOut(productId);
+    +    }
+       });
+     }

@@ -1,0 +1,67 @@
+id: 11
+title: The welcome credit
+kind: change
+technologies: [PostgreSQL, Message queue]
+concepts: [Atomicity, Idempotency]
+context: This function handles messages from a queue. If an instance stops before the function returns, the queue gives the message to another instance. There is no transaction here, so each query is saved as soon as it has run.
+statement: >-
+  A new customer gets the welcome credit exactly once, even if the message is
+  delivered more than once.
+answer: false
+why: |-
+  The change does stop the credit from being added twice, even when two instances get the message at the same moment: only one of them can insert the row.
+
+  But the instance can stop **between** the two queries, for example during a deploy. The message is then recorded as handled, and the credit was never added. The queue delivers the message again, the next instance sees the row and returns. "Sometimes twice" has become "sometimes never", and that's harder to notice.
+
+  The fix is to put both queries into one transaction. Then the row and the credit are saved together or not at all.
+idea: |-
+  **Recording the work and doing it must happen together.** Otherwise a crash leaves one without the other.
+lessons: [atomicity, idempotency-and-retries]
+code:
+  python: |2
+     def on_signup(message: Message):
+    +    result = db.execute(
+    +        """INSERT INTO handled (message_id)
+    +           VALUES (%s) ON CONFLICT DO NOTHING""",
+    +        (message.id,),
+    +    )
+    +    if result.rowcount == 0:
+    +        return  # this message was already handled
+    +
+         db.execute(
+             """UPDATE accounts SET credit = credit + 10
+                WHERE customer_id = %s""",
+             (message.customer_id,),
+         )
+  java: |2
+     void onSignup(Message message) {
+    +    int added = jdbc.update("""
+    +        INSERT INTO handled (message_id)
+    +        VALUES (?) ON CONFLICT DO NOTHING""",
+    +        message.id());
+    +    if (added == 0) {
+    +        return; // this message was already handled
+    +    }
+    +
+         jdbc.update("""
+             UPDATE accounts SET credit = credit + 10
+             WHERE customer_id = ?""",
+             message.customerId());
+     }
+  typescript: |2
+     async function onSignup(message: Message) {
+    +  const { rowCount } = await db.query(
+    +    `INSERT INTO handled (message_id)
+    +     VALUES ($1) ON CONFLICT DO NOTHING`,
+    +    [message.id],
+    +  );
+    +  if (rowCount === 0) {
+    +    return; // this message was already handled
+    +  }
+    +
+       await db.query(
+         `UPDATE accounts SET credit = credit + 10
+          WHERE customer_id = $1`,
+         [message.customerId],
+       );
+     }

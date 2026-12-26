@@ -1,0 +1,8 @@
+---
+interface Props { technologies: string[]; concepts: string[] }
+const { technologies, concepts } = Astro.props;
+---
+<ul class="tags" hidden>
+  {technologies.map((t) => <li>{t}</li>)}
+  {concepts.map((t) => <li class="concept">{t}</li>)}
+</ul>

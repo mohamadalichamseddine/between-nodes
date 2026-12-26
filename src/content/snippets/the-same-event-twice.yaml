@@ -1,0 +1,74 @@
+id: 9
+title: The same event twice
+kind: claim
+technologies: [Redis, PostgreSQL]
+concepts: [Idempotency, Race conditions, Testing]
+context: The payment provider sends an event to one of our instances when a customer adds credit. If it gets no answer within 5 seconds, it sends the same event again. The test below the function passes.
+statement: >-
+  The test shows that the customer gets the credit only once, even when the
+  provider sends the event twice.
+answer: false
+why: |-
+  The test handles the second event after the first one is **finished**. The provider does the opposite: it sends the event again because the first one is taking too long.
+
+  The database is slow, and the first instance is still busy with the update. The second event reaches another instance, which looks for the `seen` key and finds nothing, because it's written last. Both instances add 20.
+
+  The fix is to insert the event's ID into a table with a unique index, in the same transaction as the update. The second insert fails, and nothing is added. The test should then handle both events at the same time.
+idea: |-
+  **A test proves only the order of events that it runs.** For anything that can be repeated, ask: what if the second one starts before the first one ends?
+lessons: [idempotency-and-retries]
+code:
+  python: |
+    def on_credit_added(event: Event):
+        if redis.exists(f"seen:{event.id}"):
+            return
+        db.execute(
+            """UPDATE accounts SET credit = credit + %s
+               WHERE id = %s""",
+            (event.amount, event.account_id),
+        )
+        redis.set(f"seen:{event.id}", "1", ex=86_400)
+
+
+    def test_event_sent_twice():
+        event = Event("e1", account_id=7, amount=20)
+        on_credit_added(event)
+        on_credit_added(event)
+        assert credit_of(7) == 20
+  java: |
+    void onCreditAdded(Event event) {
+        if (redis.exists("seen:" + event.id())) {
+            return;
+        }
+        jdbc.update("""
+            UPDATE accounts SET credit = credit + ?
+            WHERE id = ?""",
+            event.amount(), event.accountId());
+        redis.setex("seen:" + event.id(), 86_400, "1");
+    }
+
+    @Test
+    void eventSentTwice() {
+        Event event = new Event("e1", 7, 20);
+        onCreditAdded(event);
+        onCreditAdded(event);
+        assertEquals(20, creditOf(7));
+    }
+  typescript: |
+    async function onCreditAdded(event: CreditEvent) {
+      if (await redis.exists(`seen:${event.id}`)) return;
+      await db.query(
+        `UPDATE accounts SET credit = credit + $1
+         WHERE id = $2`,
+        [event.amount, event.accountId],
+      );
+      const day = 24 * 60 * 60;
+      await redis.set(`seen:${event.id}`, '1', 'EX', day);
+    }
+
+    test('event sent twice', async () => {
+      const event = { id: 'e1', accountId: 7, amount: 20 };
+      await onCreditAdded(event);
+      await onCreditAdded(event);
+      expect(await creditOf(7)).toBe(20);
+    });

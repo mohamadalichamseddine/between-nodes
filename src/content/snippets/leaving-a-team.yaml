@@ -1,0 +1,75 @@
+id: 3
+title: Leaving a team
+kind: claim
+technologies: [PostgreSQL]
+concepts: [Isolation, Race conditions]
+context: Everything in this function runs in one PostgreSQL transaction, at the default isolation level.
+statement: >-
+  A team always keeps at least one admin. The check and the delete are in the
+  same transaction, so nothing can change between them.
+answer: false
+why: |-
+  A transaction makes its own changes all-or-nothing. It doesn't make other transactions wait.
+
+  Ann and Ben are the last two admins, and both leave at the same moment. Ann's transaction reads two admins. Ben's reads two admins as well, because Ann's delete isn't committed yet. Each deletes only their own row, so there's no conflict, and both commit. The team has no admin left.
+
+  The fix is to lock what the decision depends on: add `FOR UPDATE` to the first query. Ben's transaction then waits for Ann's, reads one admin, and is refused.
+idea: |-
+  **Write skew.** Two transactions check the same rule and change different rows. Each check was right, and together they break the rule.
+lessons: ['transaction-isolation#isolation-anomalies']
+code:
+  python: |
+    def leave_team(team_id: int, user_id: int):
+        with transaction() as db:
+            rows = db.execute(
+                """SELECT user_id FROM members
+                   WHERE team_id = %s AND role = 'admin'""",
+                (team_id,),
+            ).fetchall()
+            admins = [row[0] for row in rows]
+            if admins == [user_id]:
+                raise LastAdmin(team_id)
+
+            db.execute(
+                """DELETE FROM members
+                   WHERE team_id = %s AND user_id = %s""",
+                (team_id, user_id),
+            )
+  java: |
+    @Transactional
+    void leaveTeam(long teamId, long userId) {
+        List<Long> admins = jdbc.queryForList("""
+            SELECT user_id FROM members
+            WHERE team_id = ? AND role = 'admin'""",
+            Long.class, teamId);
+        if (admins.equals(List.of(userId))) {
+            throw new LastAdmin(teamId);
+        }
+
+        jdbc.update("""
+            DELETE FROM members
+            WHERE team_id = ? AND user_id = ?""",
+            teamId, userId);
+    }
+  typescript: |
+    async function leaveTeam(
+      teamId: number, userId: number,
+    ) {
+      await inTransaction(async (db) => {
+        const { rows } = await db.query(
+          `SELECT user_id FROM members
+           WHERE team_id = $1 AND role = 'admin'`,
+          [teamId],
+        );
+        const admins = rows.map((row) => row.user_id);
+        if (admins.length === 1 && admins[0] === userId) {
+          throw new LastAdmin(teamId);
+        }
+
+        await db.query(
+          `DELETE FROM members
+           WHERE team_id = $1 AND user_id = $2`,
+          [teamId, userId],
+        );
+      });
+    }

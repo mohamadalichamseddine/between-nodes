@@ -1,0 +1,73 @@
+id: 12
+title: The sales report
+kind: claim
+technologies: [PostgreSQL]
+concepts: [Isolation, Transactions]
+context: Both queries run in one PostgreSQL transaction, at the default isolation level. The report is for today, and new orders arrive all the time.
+statement: >-
+  The total at the bottom of the report can differ from the sum of the lines
+  above it.
+answer: true
+why: |-
+  At PostgreSQL's default level, read committed, each **query** sees everything that was committed before that query started. The transaction doesn't freeze the data.
+
+  The first query reads the shops. An order for 50 is committed. The second query already sees it, so the total is 50 higher than the lines.
+
+  There are two good fixes. Run the transaction at the repeatable read level, where all queries see the same moment. Or, simpler here, add up the lines in the code and don't ask a second time.
+idea: |-
+  **A transaction isn't automatically one moment in time.** That depends on the isolation level.
+lessons: ['transaction-isolation#isolation-anomalies']
+code:
+  python: |
+    def sales_report(day: date) -> str:
+        with transaction() as db:
+            shops = db.execute(
+                """SELECT shop, sum(total) FROM orders
+                   WHERE day = %s GROUP BY shop""",
+                (day,),
+            ).fetchall()
+            total = db.execute(
+                """SELECT sum(total) FROM orders
+                   WHERE day = %s""",
+                (day,),
+            ).fetchone()[0]
+
+        lines = [f"{shop}: {sold}" for shop, sold in shops]
+        return "\n".join([*lines, f"Total: {total}"])
+  java: |
+    @Transactional
+    String salesReport(LocalDate day) {
+        List<String> lines = jdbc.query("""
+            SELECT shop, sum(total) AS sold FROM orders
+            WHERE day = ? GROUP BY shop""",
+            (row, i) -> row.getString("shop") + ": "
+                + row.getLong("sold"),
+            day);
+        Long total = jdbc.queryForObject("""
+            SELECT sum(total) FROM orders
+            WHERE day = ?""",
+            Long.class, day);
+
+        return String.join("\n", lines)
+            + "\nTotal: " + total;
+    }
+  typescript: |
+    async function salesReport(day: string) {
+      return inTransaction(async (db) => {
+        const shops = await db.query(
+          `SELECT shop, sum(total) AS sold FROM orders
+           WHERE day = $1 GROUP BY shop`,
+          [day],
+        );
+        const all = await db.query(
+          `SELECT sum(total) AS sold FROM orders
+           WHERE day = $1`,
+          [day],
+        );
+
+        const lines = shops.rows.map(
+          (row) => `${row.shop}: ${row.sold}`);
+        return [...lines, `Total: ${all.rows[0].sold}`]
+          .join('\n');
+      });
+    }

@@ -1,0 +1,22 @@
+---
+import type { GetStaticPaths } from 'astro';
+import Snippet from '../../components/Snippet.astro';
+import Base from '../../layouts/Base.astro';
+import { fullTitle, getSnippets } from '../../lib/site.ts';
+
+export const getStaticPaths = (async () =>
+  (await getSnippets()).map((snippet) => ({ params: { slug: snippet.href.split('/')[2]! }, props: { snippet } }))) satisfies GetStaticPaths;
+const { snippet } = Astro.props;
+const description = snippet.kind === 'claim' ? 'Read a short piece of code and decide whether the claim about it is true.' : 'Read a small change and decide whether to approve it.';
+---
+<Base title={fullTitle(snippet)} description={description} section="snippets">
+  <main class="page">
+    <p class="up"><a href="/snippets/">All snippet reviews</a></p>
+    <h1>{fullTitle(snippet)}</h1>
+    <Snippet snippet={snippet} next={{ href: '/snippets/', label: 'Back to the list' }} />
+  </main>
+</Base>
+
+<style>
+  .up { margin: 0 0 14px; font-size: 15px; }
+</style>

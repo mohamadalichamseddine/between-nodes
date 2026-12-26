@@ -1,0 +1,66 @@
+---
+import type { Snippet } from '../lib/site.ts';
+import SaveHint from './SaveHint.astro';
+import SnippetCode from './SnippetCode.astro';
+import Tags from './Tags.astro';
+
+interface Props { snippet: Snippet; next: { href: string; label: string } }
+const { snippet: s, next } = Astro.props;
+const words = s.kind === 'claim'
+  ? { code: 'Code', statement: 'Claim', question: 'Is this claim true or false?', yes: 'True', no: 'False', truth: s.answer ? 'The claim is true.' : 'The claim is false.' }
+  : { code: 'Proposed change', statement: 'Goal of this change', question: 'Does the change reach its goal?', yes: 'Approve', no: 'Request changes', truth: s.answer ? 'This change reaches its goal, so approve it.' : "This change doesn't reach its goal, so request changes." };
+---
+<section class="snippet" data-key={s.key} data-answer={String(s.answer)}>
+  <Tags technologies={s.technologies} concepts={s.concepts} />
+  <button type="button" class="link show-tags">Show tags</button>
+  <div class="context" set:html={s.context} />
+  <div class="two">
+    <SnippetCode snippet={s} label={words.code} />
+    <form>
+      <p class="label">{words.statement}</p>
+      <div class="statement" set:html={s.statement} />
+      <fieldset class="choice">
+        <legend class="label">{words.question}</legend>
+        <label><input type="radio" name="answer" value="true" /> {words.yes}</label>
+        <label><input type="radio" name="answer" value="false" /> {words.no}</label>
+      </fieldset>
+      <label class="label" for={`why-${s.key}`}>Why?</label>
+      <textarea id={`why-${s.key}`} placeholder="Which lines decide it, and what happens?"></textarea>
+      <button type="submit" class="button" disabled>Submit answer</button>
+    </form>
+  </div>
+  <div class="result" hidden>
+    <div class="verdict" role="status"><b></b><span>{words.truth}</span></div>
+    <div class="compare">
+      <div><h3>Your explanation</h3><p class="mine"></p></div>
+      <div><h3>The right explanation</h3><Fragment set:html={s.why} /></div>
+    </div>
+    <div class="idea"><h3>The idea behind it</h3><Fragment set:html={s.idea} />
+      {s.lessons.length > 0 && <p>Read more: {s.lessons.map((l, i) => <>{i > 0 && ', '}<a href={l.href}>{l.title}</a></>)}</p>}
+    </div>
+    <SaveHint />
+    <p class="after"><a class="button" href={next.href}>{next.label}</a> <button type="button" class="button plain retry">Try again</button></p>
+  </div>
+</section>
+
+<script>
+  import { $$ } from '../scripts/dom.ts';
+  import { startLanguage } from '../scripts/language.ts';
+  import { startSnippet } from '../scripts/snippet.ts';
+  $$('.snippet').forEach(startSnippet);
+  startLanguage();
+</script>
+
+<style>
+  .show-tags { margin: 0 0 14px; color: var(--slate); font-size: 14.5px; }
+  .context { font-size: 18.5px; color: var(--slate); margin: 0 0 22px; }
+  .context :global(p) { margin: 0; }
+  .two { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+  /* Beside longer code, the claim and the answer stay in view. */
+  form { position: sticky; top: calc(var(--bar) + 20px); }
+  .result { margin-top: 32px; }
+  .idea { margin-top: 24px; max-width: 76ch; }
+  .idea h3 { margin: 0 0 6px; }
+  .after { margin-top: 20px; }
+  @media (max-width: 960px) { .two { grid-template-columns: minmax(0, 1fr); } form { position: static; } }
+</style>

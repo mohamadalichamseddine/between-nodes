@@ -1,0 +1,60 @@
+id: 8
+title: Pressing Pay again
+kind: claim
+technologies: [Payment API]
+concepts: [Idempotency, Timeouts, Retries]
+context: The payment provider treats all calls with the same idempotency key as one payment. This function runs each time the customer presses Pay.
+statement: >-
+  A customer who gets an error and presses Pay again can be charged twice for
+  the same order.
+answer: true
+why: |-
+  The key protects the three tries inside one call. Each new call makes a **new** key.
+
+  Say the provider is slow, and all three tries time out. The customer sees an error, but the provider can still finish the payment it received. The customer presses Pay again, the function creates another key, and for the provider this is a new payment.
+
+  The fix is to use a key that belongs to the order, for example its ID, or a key that is saved with the order. Then every try and every click means the same payment.
+idea: |-
+  **The key names what the customer wants, not the attempt.** Ask how long a key lives, and which repeats happen outside of that.
+lessons: [idempotency-and-retries]
+code:
+  python: |
+    def pay(order: Order) -> Receipt:
+        key = str(uuid4())
+        for attempt in range(3):
+            try:
+                return provider.charge(
+                    order.card, order.total,
+                    idempotency_key=key, timeout=2)
+            except ProviderTimeout:
+                sleep(2 ** attempt)
+        raise PaymentFailed(order.id)
+  java: |
+    Receipt pay(Order order) throws InterruptedException {
+        String key = UUID.randomUUID().toString();
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try {
+                return provider.charge(
+                    order.card(), order.total(),
+                    key, Duration.ofSeconds(2));
+            } catch (ProviderTimeout e) {
+                Thread.sleep(1000L << attempt);
+            }
+        }
+        throw new PaymentFailed(order.id());
+    }
+  typescript: |
+    async function pay(order: Order): Promise<Receipt> {
+      const key = randomUUID();
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          return await provider.charge(
+            order.card, order.total,
+            { idempotencyKey: key, timeoutMs: 2000 });
+        } catch (e) {
+          if (!(e instanceof ProviderTimeout)) throw e;
+          await sleep(1000 * 2 ** attempt);
+        }
+      }
+      throw new PaymentFailed(order.id);
+    }

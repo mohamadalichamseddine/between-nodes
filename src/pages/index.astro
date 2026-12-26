@@ -1,0 +1,65 @@
+---
+import QuickSnippet from '../components/QuickSnippet.astro';
+import SaveHint from '../components/SaveHint.astro';
+import Base from '../layouts/Base.astro';
+import { fullTitle, getLessons, getModules, getSnippets } from '../lib/site.ts';
+
+const snippets = await getSnippets();
+const first = snippets[0]!;
+/** The three parts, drawn as the three nodes of the logo. */
+const parts = [
+  { title: 'Lessons', href: '/lessons/', node: 'blue', practice: false, text: 'What goes wrong when machines work together, explained from zero.', count: `${(await getLessons()).size - 1} lessons` },
+  { title: 'Snippet reviews', href: '/snippets/', node: 'yellow', practice: true, text: 'A claim about a short piece of code, or a small change to approve.', count: `${snippets.length} snippets` },
+  { title: 'Module reviews', href: '/modules/', node: 'plum', practice: true, text: 'A small codebase and several claims about how it behaves. Accept or reject each claim.', count: `${(await getModules()).length} modules` },
+];
+---
+<Base title="Between Nodes" description="Sharpen your backend and distributed systems fundamentals: short lessons, and code to review. Free, for backend engineers.">
+  <main class="page">
+    <h1>Sharpen your backend and distributed systems fundamentals</h1>
+    <p class="lead">Learn a concept, then test yourself by reviewing code.</p>
+    <ul class="parts">
+      {parts.map((p) => (
+        <li class={p.node}>
+          <h2><a href={p.href}>{p.title}</a></h2>
+          <p>{p.practice && <b>Practice exercise: </b>}{p.text}</p>
+          <span>{p.count}</span>
+        </li>
+      ))}
+    </ul>
+    <div class="notes">
+      <p>More lessons and exercises coming soon. <a href="/lessons/coming-soon/">See what's planned</a>.</p>
+      <SaveHint />
+    </div>
+    <h2 class="try">Try one: {fullTitle(first)}</h2>
+    <QuickSnippet snippet={first} />
+  </main>
+</Base>
+
+<style>
+  .page { padding-bottom: 64px; }
+  h1 { font-size: clamp(29px, 3.9vw, 44px); line-height: 1.12; max-width: 30ch; }
+  .lead { margin-bottom: 30px; }
+  /* Boxes joined by dashes, like the nodes of the logo. */
+  .parts { --gap: 34px; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); }
+  .parts li { position: relative; display: flex; flex-direction: column; border: 1.5px solid var(--line); border-radius: 12px; padding: 20px 22px 18px; background: var(--paper); }
+  .parts li:hover, .parts li:focus-within { border-color: var(--blue); }
+  .parts li + li::before { content: ''; position: absolute; top: 34px; left: calc(-1 * var(--gap) - 1.5px); width: var(--gap); border-top: 2px dashed var(--slate); }
+  .parts h2 { display: flex; align-items: center; gap: 11px; margin: 0 0 8px; font-size: 21px; }
+  .parts h2::before { content: ''; flex: none; width: 15px; height: 15px; border-radius: 50%; background: var(--blue); }
+  .parts .plum h2::before { background: var(--plum); }
+  .parts .yellow h2::before { background: #ffd84d; border: 2px solid var(--ink); }
+  .parts a { color: inherit; text-decoration: none; }
+  .parts a::after { content: ''; position: absolute; inset: 0; border-radius: 12px; } /* the whole box is the link */
+  .parts a:focus-visible { outline: 0; }
+  .parts li:has(a:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
+  .parts p { margin: 0 0 14px; font-size: 15.5px; line-height: 1.55; }
+  .parts span { margin-top: auto; color: var(--slate); font-size: 14.5px; }
+  .notes { margin: 22px 0 0; color: var(--slate); font-size: 15.5px; }
+  .notes :global(p) { margin: 0 0 4px; }
+  .notes :global(.link) { font-size: inherit; }
+  .try { margin: 40px 0 8px; padding-top: 26px; border-top: 1px solid var(--line); font-size: 20px; }
+  @media (max-width: 860px) {
+    .parts { --gap: 20px; grid-template-columns: minmax(0, 1fr); }
+    .parts li + li::before { top: calc(-1 * var(--gap) - 1.5px); left: 28px; width: 0; height: var(--gap); border-top: 0; border-left: 2px dashed var(--slate); }
+  }
+</style>

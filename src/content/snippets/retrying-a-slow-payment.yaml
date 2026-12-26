@@ -1,0 +1,57 @@
+id: 2
+title: Retrying a slow payment
+kind: change
+technologies: [Payment API]
+concepts: [Timeouts, Retries, Idempotency]
+context: The payment provider treats every call as a separate payment, unless the calls share an idempotency key.
+# For a change, the statement is the goal it is meant to reach, and the answer says whether to approve it.
+statement: >-
+  Checkout no longer hangs when the payment provider is slow, and a customer
+  is never charged twice for one order.
+answer: false
+why: |-
+  Checkout stops hanging, but a customer can now be charged more than once. A timeout means we stopped waiting, not that the payment failed. The provider can finish the first charge after our 2 seconds are over, and the next try then charges the customer again. A slow provider could charge up to 3 times.
+
+  The fix is to send the same idempotency key with every try, for example one built from the order ID.
+idea: |-
+  **A timeout is not a failure.** It only says that no answer came in time.
+lessons: [timeouts, idempotency-and-retries]
+code:
+  python: |2
+     def charge(order):
+    -    return provider.charge(order.card, order.total)
+    +    for attempt in range(3):
+    +        try:
+    +            return provider.charge(
+    +                order.card, order.total, timeout=2)
+    +        except ProviderTimeout:
+    +            continue
+    +    raise PaymentFailed(order.id)
+  java: |2
+     Receipt charge(Order order) {
+    -    return provider.charge(order.card(), order.total());
+    +    for (int attempt = 0; attempt < 3; attempt++) {
+    +        try {
+    +            return provider.charge(
+    +                order.card(), order.total(),
+    +                Duration.ofSeconds(2));
+    +        } catch (ProviderTimeout e) {
+    +            // slow provider: try again
+    +        }
+    +    }
+    +    throw new PaymentFailed(order.id());
+     }
+  typescript: |2
+     async function charge(order: Order) {
+    -  return provider.charge(order.card, order.total);
+    +  for (let attempt = 0; attempt < 3; attempt++) {
+    +    try {
+    +      return await provider.charge(
+    +        order.card, order.total,
+    +        { timeoutMs: 2000 });
+    +    } catch (e) {
+    +      if (!(e instanceof ProviderTimeout)) throw e;
+    +    }
+    +  }
+    +  throw new PaymentFailed(order.id);
+     }

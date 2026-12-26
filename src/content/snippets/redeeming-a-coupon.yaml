@@ -1,0 +1,61 @@
+id: 1
+title: Redeeming a coupon
+kind: claim
+technologies: [MongoDB]
+concepts: [Atomicity, Race conditions]
+context: This code runs on several instances. A coupon can be used a limited number of times.
+statement: >-
+  A coupon has one use left. If two instances redeem it at the same moment,
+  one of them is refused with `CouponUsedUp`.
+answer: false
+why: |-
+  Both instances can read the coupon before either one writes. Both see one use left, so both pass the check and both redeem it. The counter ends at -1.
+
+  The fix is to check and subtract in one step: update the coupon only if it still has uses left, and refuse if nothing was updated.
+idea: |-
+  **Check, then act.** Between a check and the change that depends on it, another instance can act. The two must be one step.
+lessons: [atomicity]
+code:
+  python: |
+    def redeem(code: str, order_id: str):
+        coupon = coupons.find_one({"_id": code})
+        if coupon["uses_left"] == 0:
+            raise CouponUsedUp(code)
+
+        coupons.update_one(
+            {"_id": code},
+            {"$inc": {"uses_left": -1}},
+        )
+        orders.update_one(
+            {"_id": order_id},
+            {"$set": {"coupon": code}},
+        )
+  java: |
+    void redeem(String code, String orderId) {
+        Document coupon = coupons
+            .find(eq("_id", code)).first();
+        if (coupon.getInteger("uses_left") == 0) {
+            throw new CouponUsedUp(code);
+        }
+
+        coupons.updateOne(
+            eq("_id", code), inc("uses_left", -1));
+        orders.updateOne(
+            eq("_id", orderId), set("coupon", code));
+    }
+  typescript: |
+    async function redeem(code: string, orderId: string) {
+      const coupon = await coupons.findOne({ _id: code });
+      if (coupon.uses_left === 0) {
+        throw new CouponUsedUp(code);
+      }
+
+      await coupons.updateOne(
+        { _id: code },
+        { $inc: { uses_left: -1 } },
+      );
+      await orders.updateOne(
+        { _id: orderId },
+        { $set: { coupon: code } },
+      );
+    }

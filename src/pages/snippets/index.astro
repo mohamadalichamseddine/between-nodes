@@ -1,0 +1,13 @@
+---
+import ProblemList from '../../components/ProblemList.astro';
+import Base from '../../layouts/Base.astro';
+import { getSnippets } from '../../lib/site.ts';
+const summary = 'Judge a claim about a short piece of code, or decide whether to approve a small change.';
+---
+<Base title="Snippet reviews" description={summary} section="snippets">
+  <main class="page">
+    <h1>Snippet reviews</h1>
+    <p class="lead">{summary}</p>
+    <ProblemList problems={await getSnippets()} />
+  </main>
+</Base>

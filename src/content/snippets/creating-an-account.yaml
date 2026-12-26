@@ -1,0 +1,83 @@
+id: 10
+title: Creating an account
+kind: claim
+technologies: [PostgreSQL]
+concepts: [Atomicity, Race conditions]
+context: The `users` table has a unique index on `email`. The code runs on many instances, and each call is one transaction.
+statement: >-
+  If two people sign up with the same email address at the same moment, one
+  account is created and the other person gets `EmailTaken`.
+answer: true
+why: |-
+  There is a gap between the check and the insert, and both people can pass the check. That part is a race.
+
+  The unique index closes it. The second insert waits until the first transaction is finished, and then it fails. The code catches exactly that error and turns it into `EmailTaken`.
+
+  So the check at the top isn't what keeps the emails unique. It only gives a quick answer in the usual case. Without the index, the claim would be false.
+idea: |-
+  **Look for what protects the write, not only for the gap.** A rule that the database enforces while writing holds for every instance.
+lessons: [atomicity]
+code:
+  python: |
+    def sign_up(email: str, name: str) -> int:
+        email = email.strip().lower()
+        with transaction() as db:
+            taken = db.execute(
+                "SELECT 1 FROM users WHERE email = %s",
+                (email,),
+            ).fetchone()
+            if taken:
+                raise EmailTaken(email)
+
+            try:
+                return db.execute(
+                    """INSERT INTO users (email, name)
+                       VALUES (%s, %s) RETURNING id""",
+                    (email, name),
+                ).fetchone()[0]
+            except UniqueViolation:
+                raise EmailTaken(email)
+  java: |
+    @Transactional
+    long signUp(String rawEmail, String name) {
+        String email = rawEmail.strip().toLowerCase();
+        boolean taken = jdbc.queryForObject("""
+            SELECT EXISTS (
+                SELECT 1 FROM users WHERE email = ?)""",
+            Boolean.class, email);
+        if (taken) {
+            throw new EmailTaken(email);
+        }
+
+        try {
+            return jdbc.queryForObject("""
+                INSERT INTO users (email, name)
+                VALUES (?, ?) RETURNING id""",
+                Long.class, email, name);
+        } catch (DuplicateKeyException e) {
+            throw new EmailTaken(email);
+        }
+    }
+  typescript: |
+    async function signUp(rawEmail: string, name: string) {
+      const email = rawEmail.trim().toLowerCase();
+      return inTransaction(async (db) => {
+        const taken = await db.query(
+          'SELECT 1 FROM users WHERE email = $1', [email]);
+        if (taken.rows.length > 0) {
+          throw new EmailTaken(email);
+        }
+
+        try {
+          const { rows } = await db.query(
+            `INSERT INTO users (email, name)
+             VALUES ($1, $2) RETURNING id`,
+            [email, name],
+          );
+          return rows[0].id;
+        } catch (e) {
+          throw isUniqueViolation(e)
+            ? new EmailTaken(email) : e;
+        }
+      });
+    }
