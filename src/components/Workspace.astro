@@ -23,7 +23,7 @@ const data = module && JSON.stringify(module.code).replace(/</g, '\\u003c');
     <>
       <button type="button" class="side-tab opener">{review ? 'Read the code' : `${fullTitle(module)} code`}</button>
       <aside class="panel" aria-label={`${fullTitle(module)} code`}>
-        <div class="grip" role="separator" aria-orientation="vertical" aria-label="Resize the code" tabindex="0"></div>
+        <div class="grip" role="separator" aria-orientation="vertical" aria-label="Resize the code" title="Drag to resize, double-click to reset" tabindex="0"></div>
         <header>
           <strong>{review ? 'README' : fullTitle(module)}</strong>
           {!review && <LanguagePicker languages={module.languages} />}
@@ -84,6 +84,9 @@ const data = module && JSON.stringify(module.code).replace(/</g, '\\u003c');
   .grip::after { content: ""; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background: transparent; }
   .grip:hover::after, .grip:focus-visible::after, .resizing .grip::after { background: var(--blue); left: 4px; width: 4px; }
   .grip:focus-visible { outline: 0; }
+  /* a small handle in the middle, so it's clear that the edge moves */
+  .grip::before { content: ""; position: absolute; z-index: 1; left: 1px; top: calc(50% - 22px); width: 10px; height: 44px; border: 1px solid var(--number); border-radius: 5px; background: radial-gradient(circle, var(--slate) 1.3px, transparent 1.7px) center / 8px 7px no-repeat, radial-gradient(circle, var(--slate) 1.3px, transparent 1.7px) center 9px / 8px 7px no-repeat, radial-gradient(circle, var(--slate) 1.3px, transparent 1.7px) center 26px / 8px 7px no-repeat, var(--paper); }
+  .grip:hover::before, .grip:focus-visible::before, .resizing .grip::before { border-color: var(--blue); background-color: var(--blue-soft); }
   .resizing { cursor: col-resize; user-select: none; }
 
   /* files and search: as wide as the longest file name, and wider while there are search results to read */

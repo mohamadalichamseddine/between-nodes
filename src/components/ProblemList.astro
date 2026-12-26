@@ -31,7 +31,7 @@ const withType = problems.some((p) => p.type);
       {problems.map((p) => (
         <tr data-key={p.key} data-tags={JSON.stringify([...p.technologies, ...p.concepts])}>
           <td class="status"><span class="dot" aria-hidden="true"></span><span class="sr status-text">Not started</span></td>
-          <td>
+          <td class="title">
             <a href={p.href}>{fullTitle(p)}</a>
             {p.about && <small>{p.minutes ? `${p.about.replace(/\.$/, '')} (Time: ${p.minutes} mins)` : p.about}</small>}
             <Tags technologies={p.technologies} concepts={p.concepts} />
@@ -71,7 +71,7 @@ const withType = problems.some((p) => p.type);
   .problems table { width: 100%; border-collapse: collapse; }
   .problems th { text-align: left; font-weight: 600; font-size: 14.5px; color: var(--slate); padding: 8px 12px; border-bottom: 1px solid var(--line); }
   .problems td { padding: 11px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  .problems tbody tr { position: relative; }
+  .problems tbody tr { cursor: pointer; }
   .problems tbody tr:hover { background: var(--mist); }
   .problems .status { width: 76px; }
   .problems td.status .dot { margin: 5px 0 0 8px; }
@@ -79,7 +79,10 @@ const withType = problems.some((p) => p.type);
   .problems .dot.score { width: auto; height: auto; border: 0; border-radius: 0; margin: 3px 0 0 8px; font: 600 15px/1.5 var(--sans); color: var(--ink); }
   .problems .type { width: 110px; color: var(--slate); font-size: 15px; }
   .problems td a { font-weight: 600; color: inherit; text-decoration: none; }
-  .problems td a::after { content: ""; position: absolute; inset: 0; } /* the whole row is the link */
+  /* The link fills its cell, and problem-list.ts handles the rest of the row. Never stretch it over the row itself:
+     browsers that can't position a <tr> stretch it over the whole screen, so every tap opens the last exercise. */
+  .problems td.title { position: relative; }
+  .problems td a::after { content: ""; position: absolute; inset: 0; }
   .problems tr:hover td a { color: var(--blue); }
   .problems small { display: block; font-size: 15px; color: var(--slate); }
   .problems .tags { margin: 6px 0 1px; }

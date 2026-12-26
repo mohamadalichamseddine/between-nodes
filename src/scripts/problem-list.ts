@@ -7,6 +7,13 @@ export function startProblemList(root: HTMLElement) {
   const tagSwitch = must<HTMLInputElement>('.switch input', root), nothing = must('.nothing', root);
   const boxes = $$<HTMLInputElement>('.menu input', root), rows = $$('tbody tr', root);
 
+  // The whole row opens the exercise, with the same keys as a real link (Ctrl for a new tab).
+  rows.forEach((row) => row.addEventListener('click', (e) => {
+    const link = must<HTMLAnchorElement>('a', row);
+    if (link.contains(e.target as Node)) return;
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey }));
+  }));
+
   const toggle = (on: boolean) => { menu.hidden = !on; button.setAttribute('aria-expanded', String(on)); };
   button.addEventListener('click', () => toggle(menu.hidden === true));
   document.addEventListener('pointerdown', (e) => { if (!must('.filter', root).contains(e.target as Node)) toggle(false); });
