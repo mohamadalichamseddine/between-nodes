@@ -1,0 +1,44 @@
+---
+/** What the site stores, in plain words. Built only when accounts are on. Change it whenever what we store changes. */
+import type { GetStaticPaths } from 'astro';
+import Base from '../../layouts/Base.astro';
+import { ACCOUNTS } from '../../lib/accounts.ts';
+
+export const getStaticPaths = (() => (ACCOUNTS ? [{ params: { page: undefined } }] : [])) satisfies GetStaticPaths;
+---
+<Base title="Privacy" description="What Between Nodes stores about you, why, and how to delete it.">
+  <main class="page privacy">
+    <h1>Privacy</h1>
+    <p class="lead">You can use the whole site without an account. With one, we store your name, your email address and your progress, and you can delete them at any time.</p>
+
+    <h2>Without an account</h2>
+    <p>Your answers and completed lessons stay in your browser tab and disappear when you close it. Your browser also remembers your settings, such as dark mode and the programming language. None of this is sent to us.</p>
+
+    <h2>With an account</h2>
+    <table>
+      <thead><tr><th>What we store</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>Your name and email address, from Google</td><td>To recognize you when you sign in, and to answer you if you write to us</td></tr>
+        <tr><td>Completed lessons, your answers, the explanations you write and how long a module review took</td><td>To show your progress on every device you use</td></tr>
+        <tr><td>When you signed up and last signed in</td><td>Google's sign-in service records this for every account</td></tr>
+      </tbody>
+    </table>
+    <p>Google's sign-in service also keeps the web address of your Google profile picture. We don't use it, show it or copy it. We never see your Google password.</p>
+
+    <h2>Who else handles it</h2>
+    <p>The site runs on Google Firebase, which stores this data for us. Your sign-in details and your progress are stored in the United States. Like any web host, Google also sees the IP address of everyone who opens the site, and keeps it for a few months to prevent abuse.</p>
+    <p>We don't sell your data, show ads or use tracking cookies. Google may set its own cookies in its sign-in window.</p>
+
+    <h2>Deleting your data</h2>
+    <p>Use "Delete my account" on <a href="/account/">your account page</a>. Your account and progress are deleted immediately, and Google removes them from its backups within 180 days.</p>
+    <p>For anything else about your data, <a href="/contact/">contact me</a>.</p>
+  </main>
+</Base>
+
+<style>
+  .privacy { max-width: 760px; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 14px 9px 0; border-bottom: 1px solid var(--line); }
+  th { font-size: 14.5px; color: var(--slate); }
+  td:first-child { width: 48%; }
+</style>

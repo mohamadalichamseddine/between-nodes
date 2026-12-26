@@ -1,0 +1,5 @@
+---
+/** Shown where a visitor without an account has just done something worth keeping. */
+import { ACCOUNTS } from '../lib/accounts.ts';
+---
+{ACCOUNTS && <p class="save-hint if-out"><button type="button" class="link" data-sign-up>Sign up for free with Google</button> to keep your progress saved.</p>}

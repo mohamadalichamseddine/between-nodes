@@ -1,0 +1,46 @@
+---
+/** Feedback goes by email: there is no form, because nothing on the site could receive it. */
+import Base from '../layouts/Base.astro';
+import { OWNER } from '../lib/accounts.ts';
+const reasons = [
+  { title: 'Something is wrong', subject: 'Mistake on Between Nodes', text: "An answer you disagree with, a claim that isn't clear, or a page that doesn't work. Say which page or question it is." },
+  { title: 'You have an idea', subject: 'Idea for Between Nodes', text: 'A topic you want a lesson about, an exercise, or a better way to do something here.' },
+  { title: 'Anything else', subject: 'Between Nodes', text: 'A question, your data, or just what you think of the site.' },
+];
+---
+<Base title="Contact" description="Report a mistake, suggest a topic, or ask anything about Between Nodes.">
+  <main class="page contact">
+    <h1>Contact</h1>
+    <p class="lead">Any feedback helps, small things too.</p>
+    <ul>
+      {reasons.map((r) => (
+        <li><h2>{r.title}</h2><p>{r.text}</p><a class="button plain" data-mail href={`mailto:${OWNER.contact}?subject=${encodeURIComponent(r.subject)}`}>Write an email</a></li>
+      ))}
+    </ul>
+    <p>If no email window opens, write to <b class="address">{OWNER.contact}</b>. <button type="button" class="link copy">Copy the address</button></p>
+    <p class="who">{OWNER.name} makes and runs this site.</p>
+  </main>
+</Base>
+
+<script>
+  import { $$, must } from '../scripts/dom.ts';
+  // Says which page the visitor came from, so a report about it is easy to follow up. They see it and can remove it.
+  const from = document.referrer.startsWith(location.origin) ? document.referrer : '';
+  if (from) $$<HTMLAnchorElement>('[data-mail]').forEach((a) => { a.href += `&body=${encodeURIComponent(`\n\nPage: ${from}`)}`; });
+  const copy = must('.copy');
+  copy.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(must('.address').textContent); copy.textContent = 'Copied'; }
+    catch { getSelection()?.selectAllChildren(must('.address')); }
+  });
+</script>
+
+<style>
+  .contact { max-width: 760px; }
+  ul { list-style: none; margin: 0 0 26px; padding: 0; border-top: 1px solid var(--line); }
+  li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 24px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--line); }
+  h2 { margin: 0; font-size: 19px; }
+  li p { margin: 0; grid-column: 1; }
+  li a { grid-column: 2; grid-row: 1 / 3; }
+  .who { color: var(--slate); }
+  @media (max-width: 560px) { li { grid-template-columns: minmax(0, 1fr); } li a { grid-column: 1; grid-row: auto; justify-self: start; margin-top: 10px; } }
+</style>
