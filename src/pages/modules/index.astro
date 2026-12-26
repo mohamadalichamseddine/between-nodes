@@ -1,0 +1,13 @@
+---
+import ProblemList from '../../components/ProblemList.astro';
+import Base from '../../layouts/Base.astro';
+import { getModules } from '../../lib/site.ts';
+const summary = 'Read a small codebase and check several claims about how it behaves.';
+---
+<Base title="Module reviews" description={summary} section="modules">
+  <main class="page">
+    <h1>Module reviews</h1>
+    <p class="lead">{summary}</p>
+    <ProblemList problems={await getModules()} />
+  </main>
+</Base>

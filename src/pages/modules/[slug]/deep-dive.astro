@@ -1,0 +1,33 @@
+---
+import type { GetStaticPaths } from 'astro';
+import CodeLanguage from '../../../components/CodeLanguage.astro';
+import Workspace from '../../../components/Workspace.astro';
+import Base from '../../../layouts/Base.astro';
+import { renderMarkdown } from '../../../lib/markdown.ts';
+import { fullTitle, getLinker, getModules } from '../../../lib/site.ts';
+
+export const getStaticPaths = (async () =>
+  (await getModules()).filter((m) => m.deepDive).map((module) => ({ params: { slug: module.slug }, props: { module } }))) satisfies GetStaticPaths;
+const { module } = Astro.props;
+const { html } = renderMarkdown(module.deepDive!, { link: await getLinker(), marks: module.marks, languages: module.languages });
+---
+<Base title={`Deep dive: ${fullTitle(module)}`} description={`Every claim of the ${module.title} review, explained from scratch.`} section="modules">
+  <Workspace module={module}>
+    <p class="up"><a href={module.href}>{fullTitle(module)}</a></p>
+    <h1>Deep dive: {fullTitle(module)}</h1>
+    <p class="spoiler" data-key={module.key}>This page gives every answer away, and you haven't submitted the review yet. <a href={module.href}>Take the review first</a>, or read on.</p>
+    <CodeLanguage languages={module.languages} />
+    <div class="prose" set:html={html} />
+  </Workspace>
+</Base>
+
+<script>
+  import { must } from '../../../scripts/dom.ts';
+  import { startSpoilerNotice } from '../../../scripts/review.ts';
+  startSpoilerNotice(must('.spoiler'));
+</script>
+
+<style>
+  .up { margin: 0 0 14px; font-size: 15px; }
+  .spoiler { padding: 12px 18px; border-radius: 8px; background: var(--wrong-soft); }
+</style>

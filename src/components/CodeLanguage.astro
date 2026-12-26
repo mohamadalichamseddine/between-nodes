@@ -1,0 +1,12 @@
+---
+/** Lets the visitor pick the programming language of the code on the page, where there is more than one. */
+import type { Language } from '../lib/languages.ts';
+import LanguagePicker from './LanguagePicker.astro';
+interface Props { languages: Language[] }
+const { languages } = Astro.props;
+---
+{languages.length > 1 && <p class="code-language">Code in <LanguagePicker languages={languages} /></p>}
+
+<style>
+  .code-language { margin: 0 0 22px; font-size: 15px; color: var(--slate); }
+</style>

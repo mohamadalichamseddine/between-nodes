@@ -1,0 +1,159 @@
+---
+/**
+ * A text beside a code panel.
+ *
+ * Lessons and deep dives: the text scrolls with the page, the panel opens on the right when it's needed, and there can be
+ * a contents column on the left (slot "contents").
+ * Module reviews (`review`): one fixed screen. The code is on the left and always open, the claims are on the right, and
+ * a bar runs above both (slot "bar").
+ * The edge between code and text can be dragged. On small screens the panel covers the page while it's open.
+ */
+import { fullTitle, type Module } from '../lib/site.ts';
+import LanguagePicker from './LanguagePicker.astro';
+
+interface Props { module?: Module | undefined; review?: boolean }
+const { module, review = false } = Astro.props;
+const hasContents = Astro.slots.has('contents');
+const data = module && JSON.stringify(module.code).replace(/</g, '\\u003c');
+---
+<main class:list={['workspace', hasContents && 'has-contents', review && 'review']} data-module={module?.href}>
+  {review ? <div class="bar"><slot name="bar" /></div> : <slot name="contents" />}
+  {!review && <article class="text"><slot /></article>}
+  {module && (
+    <>
+      <button type="button" class="side-tab opener">{review ? 'Read the code' : `${fullTitle(module)} code`}</button>
+      <aside class="panel" aria-label={`${fullTitle(module)} code`}>
+        <div class="grip" role="separator" aria-orientation="vertical" aria-label="Resize the code" tabindex="0"></div>
+        <header>
+          <strong>{review ? 'README' : fullTitle(module)}</strong>
+          {!review && <LanguagePicker languages={module.languages} />}
+          <button type="button" class="go-back" disabled>Back</button>
+          <button type="button" class="go-forward" disabled>Forward</button>
+          <button type="button" class="close-panel">Close</button>
+        </header>
+        <div class="side">
+          <input type="search" size="1" class="search" placeholder="Search" aria-label="Search the code" title="Ctrl+Shift+F" autocomplete="off" spellcheck="false" />
+          <div class="found" aria-live="polite" hidden></div>
+          <div class="files"></div>
+        </div>
+        <div class="code" tabindex="-1"></div>
+        <footer class="status" aria-live="polite"></footer>
+      </aside>
+      <script type="application/json" id="module-code" is:inline set:html={data} />
+      <template id="module-readme"><div class="prose" set:html={module.readme} /></template>
+    </>
+  )}
+  {review && <article class="text"><slot /></article>}
+</main>
+
+<script>
+  import { startLanguage } from '../scripts/language.ts';
+  import { startWorkspace } from '../scripts/workspace.ts';
+  startWorkspace();
+  startLanguage();
+</script>
+
+<style is:global>
+  .workspace { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .workspace.open { grid-template-columns: minmax(0, 1fr) var(--panel, 54%); }
+  .workspace.has-contents { grid-template-columns: 260px minmax(0, 1fr); }
+  .workspace.has-contents.open { grid-template-columns: 260px minmax(0, 1fr) var(--panel, 54%); }
+  .workspace.no-contents { grid-template-columns: minmax(0, 1fr); }
+  .workspace.no-contents.open { grid-template-columns: minmax(0, 1fr) var(--panel, 54%); }
+  .workspace.no-contents .contents, .workspace:not(.no-contents) .show-contents { display: none; }
+  .workspace:not(.open) .panel, .workspace.open .opener { display: none; }
+  .text { padding: 38px 32px 120px; width: 100%; max-width: 780px; margin: 0 auto; container-type: inline-size; }
+
+  .workspace.no-contents .text { padding-left: 58px; } /* room for the Contents tab */
+  .workspace:not(.review):has(.opener):not(.open) .text { padding-right: 58px; } /* room for the code tab */
+
+  .side-tab { position: fixed; top: 50%; z-index: 4; writing-mode: vertical-rl; border: 0; font-weight: 600; font-size: 15px; padding: 18px 9px; cursor: pointer; border-radius: 9px 0 0 9px; }
+  .opener { right: 0; transform: translateY(-50%); background: var(--button); color: #fff; }
+  .opener:hover { background: var(--button-hover); padding-right: 13px; }
+  .show-contents { left: 0; transform: translateY(-50%) rotate(180deg); background: var(--mist-2); }
+  .show-contents:hover { background: var(--line); padding-right: 13px; }
+
+  .panel { position: sticky; top: var(--bar); height: calc(100vh - var(--bar)); display: grid; grid-template: auto minmax(0, 1fr) auto / auto minmax(0, 1fr); background: var(--mist); border-left: 1px solid var(--line); font-size: 13.5px; }
+  .panel header { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 4px 10px 4px 14px; border-bottom: 1px solid var(--line); background: var(--mist-2); }
+  .panel header strong { font: 600 15px/1.2 var(--display); margin-right: auto; }
+  .panel header button { border: 1px solid var(--line); background: var(--paper); border-radius: 6px; padding: 2px 10px; cursor: pointer; font-size: 13px; }
+  .panel header button:hover:not(:disabled) { border-color: var(--blue); color: var(--blue); }
+  .panel header button:disabled { color: var(--slate); background: transparent; opacity: .75; cursor: default; }
+  .panel .status { grid-column: 1 / -1; padding: 3px 14px; border-top: 1px solid var(--line); background: var(--mist-2); color: var(--slate); font-size: 12.5px; min-height: 27px; }
+  .grip { position: absolute; left: -6px; top: 0; bottom: 0; width: 12px; cursor: col-resize; z-index: 2; touch-action: none; }
+  .grip::after { content: ""; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background: transparent; }
+  .grip:hover::after, .grip:focus-visible::after, .resizing .grip::after { background: var(--blue); left: 4px; width: 4px; }
+  .grip:focus-visible { outline: 0; }
+  .resizing { cursor: col-resize; user-select: none; }
+
+  /* files and search: as wide as the longest file name, and wider while there are search results to read */
+  .side { min-width: 132px; max-width: 240px; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+  .side:has(.found:not([hidden])) { width: 240px; }
+  .search { flex: none; margin: 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--paper); padding: 3px 8px; font-size: 13px; min-width: 0; }
+  .search:focus { outline: 2px solid var(--blue); outline-offset: -1px; }
+  .files, .found { overflow: auto; padding-bottom: 10px; }
+  .files button { display: block; width: 100%; border: 0; background: none; text-align: left; padding: 1px 14px; cursor: pointer; font: 13px/22px var(--sans); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .files button::after { content: attr(data-file); display: block; height: 0; visibility: hidden; font-weight: 600; } /* room for the bold name, so the width stays the same when another file is opened */
+  .files button:hover { background: var(--mist-2); }
+  .files button[aria-current=true] { background: var(--blue-soft); font-weight: 600; }
+  .found p { margin: 0; padding: 4px 14px; font-weight: 600; font-size: 13px; }
+  .found p.count { font-weight: 400; color: var(--slate); }
+  .found button { display: flex; gap: 8px; width: 100%; border: 0; background: none; text-align: left; padding: 0 10px 0 14px; cursor: pointer; font: 12px/21px var(--mono); }
+  .found button:hover, .found button:focus-visible { background: var(--blue-soft); }
+  .found b { flex: none; min-width: 22px; text-align: right; font-weight: 400; color: var(--number); }
+  .found span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .found mark { background: var(--found); color: inherit; border-radius: 2px; }
+  ::highlight(found) { background-color: var(--found); }
+
+  .code { position: relative; overflow: auto; container-type: inline-size; background: var(--code); color: var(--s-text); font: 13px/18px var(--mono); }
+  .code.document { background: var(--paper); color: inherit; font: 14.5px/1.6 var(--sans); padding: 16px 22px 50px; }
+  .code .lines { min-width: 100%; width: max-content; padding: 8px 0 40vh; }
+  .code .line { display: flex; }
+  .code .line > u { flex: none; width: 48px; position: sticky; left: 0; z-index: 1; background: var(--code); text-decoration: none; text-align: right; padding-right: 16px; color: var(--number); user-select: none; }
+  .code .line > span { white-space: pre; padding-right: 24px; }
+  .code .hit { background: var(--marker); --s-com: var(--h-com); --s-str: var(--h-str); --s-esc: var(--h-esc); --s-num: var(--h-num); --s-key: var(--h-key); --s-ctl: var(--h-ctl); --s-typ: var(--h-typ); --s-ann: var(--h-fun); --s-fun: var(--h-fun); --s-var: var(--h-var); --s-con: var(--h-con); color: var(--ink); }
+  .code .hit > u { color: var(--ink); background: var(--marker); font-weight: 700; }
+  .code .y { cursor: pointer; border-radius: 2px; }
+  .code .y:hover { text-decoration: underline; text-underline-offset: 3px; background: var(--blue-soft); }
+  .uses { position: sticky; left: 48px; width: min(660px, calc(100cqw - 64px)); margin: 4px 0 8px 48px; background: var(--paper); color: var(--ink); border: 1px solid var(--blue); border-radius: 7px; font: 13.5px/1.5 var(--sans); overflow: hidden; }
+  .uses p { margin: 0; padding: 6px 12px; font-weight: 600; }
+  .uses button { display: block; width: 100%; border: 0; border-top: 1px solid var(--line); background: none; padding: 5px 12px; text-align: left; cursor: pointer; }
+  .uses button:hover { background: var(--blue-soft); }
+  .uses b { font: 600 12.5px var(--mono); color: var(--blue-dark); }
+  .uses span { display: block; font: 12.5px/1.5 var(--mono); color: var(--slate); overflow-wrap: anywhere; }
+
+  /* a module review: everything on one screen */
+  @media (min-width: 961px) {
+    .workspace.review { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) var(--claims, clamp(400px, 38vw, 680px)); height: calc(100vh - var(--bar)); }
+    .review > .bar { grid-column: 1 / -1; }
+    .workspace.review .panel { display: grid; position: relative; top: auto; height: auto; min-height: 0; border-left: 0; border-right: 1px solid var(--line); }
+    .review .grip { left: auto; right: -6px; }
+    .review .close-panel, .review .opener { display: none; }
+    .workspace.review .text { position: relative; max-width: none; margin: 0; padding: 0; overflow: auto; }
+  }
+
+  @media (max-width: 960px) {
+    .workspace, .workspace.has-contents, .workspace.open, .workspace.has-contents.open, .workspace.no-contents.open { grid-template-columns: minmax(0, 1fr); }
+    .panel { position: fixed; inset: 0; height: auto; z-index: 10; border: 0; }
+    .grip { display: none; }
+    .contents { position: fixed; left: 0; top: var(--bar); bottom: 0; width: min(320px, 86vw); height: auto; z-index: 9; box-shadow: 0 0 40px var(--shadow); }
+    .workspace.review .text { max-width: 720px; padding: 0 0 90px; }
+  }
+  @media (max-width: 760px) {
+    .workspace:not(.review) .text, .workspace.no-contents .text, .workspace:not(.review):has(.opener):not(.open) .text { padding: 26px 18px 90px; }
+    .panel { grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+    .panel header { flex-wrap: wrap; }
+    .side, .side:has(.found:not([hidden])) { width: auto; max-width: none; }
+    .side { border-right: 0; border-bottom: 1px solid var(--line); }
+    .search { margin: 8px 8px 4px; font-size: 16px; } /* smaller text makes iPhones zoom in */
+    .files { display: flex; gap: 2px; padding: 0 8px 6px; }
+    .files button { width: auto; flex: none; padding: 3px 10px; border-radius: 5px; }
+    .found { max-height: 38vh; }
+    .code .line > u { width: 38px; padding-right: 9px; }
+    .uses { left: 38px; margin-left: 38px; width: calc(100cqw - 48px); }
+    .side-tab, .side-tab:hover { top: auto; bottom: 18px; transform: none; writing-mode: horizontal-tb; border-radius: 9px; padding: 11px 16px; }
+    .opener { right: 14px; }
+    .show-contents { left: 14px; }
+  }
+  @media (prefers-reduced-motion: no-preference) { .code { scroll-behavior: smooth; } }
+</style>

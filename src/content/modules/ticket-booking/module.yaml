@@ -1,0 +1,88 @@
+id: M1
+title: Ticket Booking
+summary: Holds seats, takes payment and turns holds into orders.
+technologies: [MongoDB]
+concepts: [Isolation, Locks, Timeouts, Idempotency]
+minutes: 50
+
+# What calls the functions that nothing in the module calls.
+notes:
+  python:
+    create_hold: "FastAPI calls it for each POST /events/{event_id}/holds."
+    payment_succeeded: "FastAPI calls it for each POST /payments/webhook."
+    release_expired_holds: "The expirer worker runs it every 30 seconds."
+  java:
+    BookingController: "Spring creates one when an instance starts."
+    createHold: "Spring calls it for each POST /events/{eventId}/holds."
+    paymentSucceeded: "Spring calls it for each POST /payments/webhook."
+    releaseExpiredHolds: "The expirer worker runs it every 30 seconds."
+    main: "Java runs it once, when an instance starts."
+  typescript:
+    releaseExpiredHolds: "The expirer worker runs it every 30 seconds."
+
+question: |-
+  I've just joined the team that owns booking-service, and I'm on call for next week's big on-sale. The service runs as 32 instances behind the API gateway, the expirer worker runs as 2 instances, and everything is stored in a 3-node MongoDB replica set (see the README). Before the sale opens I need an accurate picture of what actually protects us when thousands of customers go for the same seats at the same moment.
+
+  On the hold side: what happens when two customers ask for the same seat at once, and how is the per-customer ticket limit enforced when one customer has several tabs open? What does {{python: `_hold_lock` || java: `HOLD_LOCK` || typescript: `holdLock`}} add on top of the transaction? And when the gateway gives up on a slow hold request and the customer's app shows an error, what state are we in?
+
+  On the payment side: the provider retries a webhook when it doesn't get a 2xx back, and payments sometimes arrive right around a hold's expiry, while the expirer is running. What happens to the hold, the seats and the order in those cases, and does {{python: `with_transaction` || `withTransaction`}}'s retry help? We also set `w=1` on the client to keep checkout fast. What does that cost us?
+
+  Please explain how the code behaves, and how {{python: PyMongo || the MongoDB driver}} and MongoDB transactions behave underneath it, and point to the exact lines that support each claim. I'm not asking for changes, only for an accurate mental model I can use to judge where the real risks are.
+
+claims:
+  - answer: true
+    claim: |-
+      If two customers ask for seat A-12 at the same moment and their requests reach different instances, at most one of them gets it. Both transactions read A-12 as available, but both then write the A-12 document: MongoDB aborts the later writer with a `WriteConflict`, {{python: `with_transaction` || `withTransaction`}} runs `attempt` again, and the rerun's read finds A-12 held and raises `SeatUnavailable`.
+    evidence: |-
+      Both requests read the seat inside the transaction ({ref:check-seats}, {{python: `session=session` || java: with `session` || typescript: `{ session }`}}) and write the same seat document ({ref:write-seats}). MongoDB transactions use snapshot isolation: when two transactions write the same document, the later writer gets a `WriteConflict` labelled `TransientTransactionError`. {{python: `with_transaction` || `withTransaction`}} ({ref:with-transaction}) reruns the callback on that label; the rerun reads again ({ref:read-seats}), sees `status: "held"`, and raises `SeatUnavailable` ({ref:raise-unavailable}), which {ref:seat-conflict-answer} turns into a 409.
+    why: |-
+      Every part holds. The rerun is safe because the seat read is inside `attempt`, so it is repeated on a fresh snapshot. {{python: `_hold_lock` || java: `HOLD_LOCK` || typescript: `holdLock`}} plays no part (the requests are on different instances): the write conflict does the work.
+  - answer: false
+    claim: |-
+      A customer can't get past `max_tickets_per_customer` by asking for different seats from two tabs at once, even if the requests reach different instances. The limit check ({ref:limit-rule}) and the new hold ({ref:insert-hold}) are in one transaction, and MongoDB's snapshot isolation makes the second transaction either see the first one's hold or fail with a write conflict.
+    evidence: |-
+      The check only reads the customer's holds ({ref:count-tickets}). Each request then writes its own seats ({ref:write-seats}) and inserts its own new hold document ({ref:insert-hold}). With different seats, the two transactions write no document in common, so there is no `WriteConflict`. Snapshot isolation doesn't track reads, and neither transaction can see the other's uncommitted hold.
+    why: |-
+      Write skew: a rule over several documents (the sum at {ref:sum-tickets}), checked by reads, then writes to different documents. Limit 4, Sam holds 0, two tabs ask for 3 seats each: both reads find no holds, both checks pass (0 + 3 ≤ 4), both commit, and Sam holds 6. Fix: make every hold write one shared document, such as a per-customer counter updated with a conditional `$inc`.
+  - answer: false
+    claim: |-
+      {{python: `_hold_lock` || java: `HOLD_LOCK` || typescript: `holdLock`}} ({ref:hold-lock}, {n:take-lock}) makes hold requests run one at a time, as its comment says ({ref:lock-comment}). Two hold requests never run their checks at the same moment, so the transaction's write conflicts are only a second line of defence.
+    evidence: |-
+      {{python: `threading.Lock()` || java: `new ReentrantLock()` || typescript: `new Mutex()`}} ({ref:hold-lock}) lives in the memory of one {{python: Python || java: Java || typescript: Node.js}} process. booking-service runs as 32 instances ({ref:api-instances}, README.md), each with its own {{python: `_hold_lock` || java: `HOLD_LOCK` || typescript: `holdLock`}}, and the gateway spreads requests across them. Two requests on different instances take two different locks and run at the same time.
+    why: |-
+      The lock only orders requests inside one instance. Across instances it does nothing, so the write conflict (claim 1) is the only thing that stops a double hold, and nothing stops the ticket-limit race (claim 2). Inside an instance it even does harm: every hold, for any event, waits for the others across several database round trips.
+  - answer: false
+    claim: |-
+      If the expirer frees a hold after {{python: `confirm_order` || `confirmOrder`}} has checked it ({ref:validate-hold}) but before {{python: `confirm_order` || `confirmOrder`}}'s transaction starts ({ref:run-confirm}), nothing bad happens: the transaction's writes conflict with the expirer's, MongoDB raises a `WriteConflict`, and {{python: `with_transaction` || `withTransaction`}}'s retry reads the hold again, sees it expired, and raises `HoldNotActive`.
+    evidence: |-
+      The expirer's transaction has already committed when {{python: `confirm_order` || `confirmOrder`}}'s transaction starts, so the two never overlap, and a `WriteConflict` needs two transactions running at the same time. And `attempt` ({ref:confirm-attempt}) reads nothing: it reuses `hold`, read once outside the transaction ({ref:read-hold}). Its writes filter on `_id` only ({ref:sell-seats-filter}, {n:convert-hold}), so they overwrite whatever is there.
+    why: |-
+      Both halves are false. The transaction commits: the hold becomes `converted` and the seats `sold` ({ref:confirm-writes}), even if another customer has held those seats since the expirer freed them. Even if a retry did happen, it would reuse the stale `hold` and write the same thing again. Fix: re-check inside the transaction with conditional writes ({{python: `{"_id": hold_id, "status": "active"}` || java: `and(eq("_id", holdId), eq("status", "active"))` || typescript: `{ _id: holdId, status: 'active' }`}} for the hold, {{python: `{"hold_id": hold_id, "status": "held"}` || java: `and(eq("hold_id", holdId), eq("status", "held"))` || typescript: `{ hold_id: holdId, status: 'held' }`}} for the seats) and refuse if they match nothing.
+  - answer: true
+    claim: |-
+      If the payment provider delivers the same webhook a second time after the first delivery was fully processed (for example because our 200 response was lost on the way back), no second order is created: the second call finds the hold `converted` and is refused with a 409.
+    evidence: |-
+      The first call's transaction sets the hold to `converted` ({ref:convert-hold}) and commits. The second call reads the hold ({ref:read-hold}), sees that its status isn't `"active"` ({ref:refuse-inactive}) and raises `HoldNotActive` before any write; {ref:hold-conflict-answer} returns 409.
+    why: |-
+      True as stated: a delivery that arrives after the first one finished is refused. The nearby risks are not this claim: two deliveries processed at the same time both pass the check at {ref:validate-hold} (it's outside the transaction) and create two orders with different `_id`s, since nothing is unique per `payment_id`; and answering a duplicate with 409 rather than 200 tells the provider it failed, so it may keep retrying.
+  - answer: true
+    claim: |-
+      The expirer reads its list of expired holds outside any transaction ({ref:list-expired}), so the list can be out of date. Even so, if a hold is paid for ({{python: `confirm_order` || `confirmOrder`}} commits) after the list was read but before the expirer's transaction for that hold, the expirer leaves the hold and its seats alone.
+    evidence: |-
+      The expirer's writes check the state again. The hold update matches only if the hold is still `active` ({ref:expire-hold}); after the payment it is `converted`, so {{python: `modified_count` || java: `getModifiedCount()` || typescript: `modifiedCount`}} is 0 and `attempt` returns before touching any seat ({ref:stop-if-gone}). The seat update would also match only seats this hold still has `held` ({ref:free-seats-filter}).
+    why: |-
+      A read outside the transaction is harmless here, because the decision is made again by the conditional write inside it. That is the difference from {{python: `confirm_order` || `confirmOrder`}} (claim 4), whose writes have no conditions. The same check keeps the two expirer instances from freeing a hold twice.
+  - answer: false
+    claim: |-
+      If the API gateway gives up waiting for `POST /events/{id}/holds` and returns a timeout error to the customer, the hold was not created, so the customer's app can simply send the same request again.
+    evidence: |-
+      Nothing stops {{python: `hold_seats` || `holdSeats`}} when the caller goes away: {{python: `create_hold` || `createHold`}} ({ref:hold-route}) {{python: is a plain function running on a worker thread, and FastAPI doesn't cancel it when the client disconnects || java: runs on one of the server's threads, and Spring doesn't stop it when the client disconnects || typescript: is an async function, and Express doesn't stop it when the client disconnects}}. The transaction ({ref:run-locked}) can commit after the gateway has already answered. A retry then finds the seats held by that first hold ({ref:check-seats}) and gets a 409 ({ref:seat-conflict-answer}).
+    why: |-
+      A timeout means "unknown", not "failed". The first hold may exist: its seats stay blocked for 10 minutes ({ref:hold-minutes}) and count against the customer's limit ({ref:limit-rule}), but the customer never received its `hold_id` (made on the server, {ref:new-hold-id}), so they can't pay for it. Fix: an idempotency key from the client (or a client-chosen hold id), so a retry returns the existing hold.
+  - answer: true
+    claim: |-
+      With `w=1` ({ref:mongo-client}), a payment whose webhook got a 200 can still lose its order: {{python: `confirm_order` || `confirmOrder`}}'s commit is acknowledged as soon as the primary has it, and if the primary fails before a secondary copies the commit, the order and the sold seats are rolled back.
+    evidence: |-
+      {ref:write-concern} sets `w=1` on the client. {{python: `with_transaction` || `withTransaction`}} gets no write concern ({ref:run-confirm}), so the transaction inherits the client's `w=1`: the commit returns once db-1 alone has it, and {ref:webhook-answer} answers 200. If db-1 fails before db-2 or db-3 copies the commit, one of them is elected primary without it, and when db-1 rejoins it rolls the commit back.
+    why: |-
+      The customer has paid (the provider has the `payment_id`), but the order, the `sold` seats and the `converted` hold are gone: the hold is `active` again, and once it expires the expirer frees the seats for someone else. Fix: remove `w=1` (the default is `"majority"`), or pass {{python: `write_concern=WriteConcern("majority")` || java: `TransactionOptions.builder().writeConcern(WriteConcern.MAJORITY).build()` || typescript: `{ writeConcern: { w: 'majority' } }`}} to {{python: `with_transaction` || `withTransaction`}}.

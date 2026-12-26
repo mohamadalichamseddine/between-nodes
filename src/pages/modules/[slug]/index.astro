@@ -1,0 +1,168 @@
+---
+/** A module review: the code on the left, the claims on the right, and the clock above. It has to fit on one screen. */
+import type { GetStaticPaths } from 'astro';
+import LanguagePicker from '../../../components/LanguagePicker.astro';
+import SaveHint from '../../../components/SaveHint.astro';
+import Workspace from '../../../components/Workspace.astro';
+import Base from '../../../layouts/Base.astro';
+import { ALL_LESSONS, lessonUrl, numbered } from '../../../lib/curriculum.ts';
+import { fullTitle, getLessons, getModules } from '../../../lib/site.ts';
+
+export const getStaticPaths = (async () =>
+  (await getModules()).map((module) => ({ params: { slug: module.slug }, props: { module } }))) satisfies GetStaticPaths;
+const { module } = Astro.props;
+const lessons = await getLessons();
+const explainedIn = ALL_LESSONS.filter((l) => lessons.get(l.slug)?.data.module === module.slug);
+const count = module.claims.length;
+---
+<Base title={fullTitle(module)} description={module.about ?? ''} section="modules" footer={false}>
+  <Workspace module={module} review>
+    <Fragment slot="bar">
+      <h1>{fullTitle(module)}</h1>
+      <LanguagePicker languages={module.languages} />
+      <span class="clock" role="timer" title="Time left. It pauses while you're away from this page."></span>
+      <span class="answered" role="status"></span>
+      <button type="submit" form="review" class="button submit" hidden>Submit</button>
+    </Fragment>
+
+    <div class="start" hidden>
+      <p>{module.about}</p>
+      <p>You get {count} claims about this code. <b>Accept</b> the ones that are true, <b>reject</b> the ones that aren't, and say why. You have {module.minutes} minutes, and you can go on when they're over.</p>
+      <p><button type="button" class="button begin">Start the review</button></p>
+      {explainedIn.length > 0 && (
+        <p class="notice">
+          {explainedIn.length > 1 ? 'These lessons give' : 'This lesson gives'} the answers away, so read {explainedIn.length > 1 ? 'them' : 'it'} afterwards: {explainedIn.map((l, i) => <>{i > 0 && ', '}<a href={lessonUrl(l.slug)}>{numbered(l)}</a></>)}.
+        </p>
+      )}
+    </div>
+
+    <div class="summary" hidden>
+      <p class="score" role="status"><b></b> <span></span></p>
+      <p class="buttons">
+        {module.deepDive && <a class="button" href={`${module.href}deep-dive/`}>Read the deep dive</a>}
+        <button type="button" class="button plain retry">Try again</button>
+      </p>
+      <SaveHint />
+    </div>
+
+    <details class="question">
+      <summary>What the developer asked</summary>
+      <div set:html={module.question} />
+    </details>
+
+    <form id="review" data-key={module.key} data-minutes={module.minutes} hidden>
+      {module.claims.map((c, i) => (
+        <section class="claim" data-answer={String(c.answer)} aria-label={`Claim ${i + 1}`}>
+          <div class="says"><b>{i + 1}</b><div set:html={c.claim} /></div>
+          <div class="reply">
+            <fieldset class="pick">
+              <legend class="sr">Claim {i + 1}: accept or reject?</legend>
+              <label><input type="radio" class="sr" name={`answer-${i}`} value="true" />Accept</label>
+              <label><input type="radio" class="sr" name={`answer-${i}`} value="false" />Reject</label>
+            </fieldset>
+            <textarea rows="1" aria-label={`Why? Claim ${i + 1}`} placeholder="Why?"></textarea>
+          </div>
+          <div class="result" hidden>
+            <p class="outcome"><b></b> <span></span></p>
+            <details>
+              <summary>Compare explanations</summary>
+              <h2>Yours</h2><p class="mine"></p>
+              <h2>The right one</h2><Fragment set:html={c.why} />
+              <h2>Evidence</h2><Fragment set:html={c.evidence} />
+            </details>
+          </div>
+        </section>
+      ))}
+      <SaveHint />
+    </form>
+  </Workspace>
+
+  <dialog class="time-up" aria-labelledby="time-up">
+    <form method="dialog">
+      <h2 id="time-up">Time's up</h2>
+      <p>You answered <span class="so-far"></span>. You can go on: the clock then shows how far over the time you are.</p>
+      <p class="buttons"><button class="button" value="go-on">Keep going</button> <button class="button plain" value="submit">Submit now</button></p>
+    </form>
+  </dialog>
+  <dialog class="unanswered" aria-labelledby="unanswered">
+    <form method="dialog">
+      <h2 id="unanswered">Submit without answering everything?</h2>
+      <p>You answered <span class="so-far"></span>. The others will count as wrong.</p>
+      <p class="buttons"><button class="button" value="">Go back</button> <button class="button plain" value="submit">Submit anyway</button></p>
+    </form>
+  </dialog>
+</Base>
+
+<script>
+  import { must } from '../../../scripts/dom.ts';
+  import { startReview } from '../../../scripts/review.ts';
+  startReview(must<HTMLFormElement>('#review'));
+</script>
+
+<style>
+  /* the bar above code and claims */
+  :global(.bar) { display: flex; align-items: center; gap: 14px; min-height: 42px; padding: 4px 16px; border-bottom: 1px solid var(--line); background: var(--paper); }
+  h1 { margin: 0; font-size: 18px; line-height: 1.3; }
+  .clock { margin-left: auto; font: 600 19px/1.2 var(--display); font-variant-numeric: tabular-nums; }
+  .clock.over { color: var(--wrong); }
+  .clock:empty, .answered:empty { display: none; }
+  .answered { color: var(--slate); font-size: 14.5px; min-width: 104px; }
+  .submit { padding: 4px 16px; }
+
+  .start, .summary, .question { margin: 9px 12px; }
+  .start p, .summary p { margin: 0 0 12px; font-size: 15px; line-height: 1.55; }
+  .notice { padding: 9px 13px; border-radius: 7px; background: var(--mist); }
+  .summary :global(.save-hint), #review :global(.save-hint) { margin: 0 0 10px; font-size: 13.5px; }
+  .summary :global(.link), #review :global(.link) { font-size: inherit; }
+  .summary .button { padding: 5px 14px; font-size: 14px; }
+  .summary { padding: 12px 14px 2px; border-radius: 8px; background: var(--mist); }
+  .summary .score b { font: 600 21px/1.2 var(--display); margin-right: 8px; }
+  .question { font-size: 14.5px; line-height: 1.55; }
+  .question summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+  .question summary:hover { color: var(--blue); }
+  .question :global(p) { margin: 8px 0; }
+
+  /* one small box per claim */
+  #review { padding: 0 12px 16px; }
+  .claim { border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px 6px 0; margin: 0 0 6px; font-size: 13.5px; line-height: 18.5px; }
+  .claim:focus-within { border-color: var(--blue); }
+  .says { display: flex; }
+  .says b { flex: none; width: 26px; text-align: center; color: var(--slate); }
+  .says :global(p) { margin: 0 0 2px; }
+  .claim :global(code) { padding: 0 3px; }
+  .reply { display: flex; gap: 7px; align-items: flex-start; margin: 3px 0 0 26px; }
+  .pick { display: flex; flex: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 6px; }
+  .pick label { padding: 2px 10px; font-weight: 600; font-size: 12.5px; line-height: 19px; cursor: pointer; color: var(--slate); border-radius: 5px; }
+  .pick label + label { border-left: 1px solid var(--line); border-radius: 0 5px 5px 0; }
+  .pick label:first-of-type { border-radius: 5px 0 0 5px; }
+  .pick label:hover { color: var(--blue); background: var(--blue-soft); }
+  .pick label:has(:checked) { background: var(--button); color: #fff; }
+  .pick label:has(:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
+  .reply textarea { flex: 1; min-width: 0; min-height: 25px; max-height: 190px; margin: 0; padding: 2px 8px; border-width: 1px; border-radius: 6px; font-size: 13px; line-height: 19px; resize: none; overflow: hidden auto; }
+
+  .claim.right { border-left: 4px solid var(--right); }
+  .claim.wrong { border-left: 4px solid var(--wrong); }
+  .result { margin: 2px 0 0 26px; }
+  .claim.right .says b, .claim.wrong .says b { width: 23px; }
+  .claim.right .result, .claim.wrong .result { margin-left: 23px; }
+  .outcome { margin: 0; }
+  .right .outcome b { color: var(--right); }
+  .wrong .outcome b { color: var(--wrong); }
+  .result summary { cursor: pointer; color: var(--blue); }
+  .result h2 { margin: 10px 0 2px; font: 600 13.5px/1.4 var(--sans); color: var(--slate); }
+  .result :global(p) { margin: 0 0 8px; }
+  .result :global(ul), .result :global(ol) { margin: 0 0 8px; padding-left: 20px; }
+  .result :global(pre) { font-size: 12px; padding: 8px 10px; margin: 8px 0; }
+  .mine { white-space: pre-wrap; }
+
+  .buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+
+  @media (max-width: 960px) {
+    :global(.bar) { position: sticky; top: var(--bar); z-index: 3; flex-wrap: wrap; gap: 4px 9px; padding: 8px 14px; }
+    h1 { width: 100%; }
+    .clock { margin-left: 0; }
+    .answered { margin-right: auto; min-width: 0; font-size: 14px; }
+    .submit { padding: 3px 12px; font-size: 14px; }
+    .reply textarea { font-size: 16px; } /* smaller text makes iPhones zoom in */
+  }
+</style>
