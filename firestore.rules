@@ -1,0 +1,19 @@
+rules_version = '2';
+
+// Each person can reach only their own progress. Everything else is closed.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /progress/{uid} {
+      function isOwner() { return request.auth != null && request.auth.uid == uid; }
+      // Room for far more than the site has, but not for using the database as free storage.
+      function isProgress(data) {
+        return data.keys().hasOnly(['lessons', 'snippets', 'modules'])
+          && data.get('lessons', {}) is map && data.get('lessons', {}).size() <= 200
+          && data.get('snippets', {}) is map && data.get('snippets', {}).size() <= 1000
+          && data.get('modules', {}) is map && data.get('modules', {}).size() <= 200;
+      }
+      allow get, delete: if isOwner();
+      allow create, update: if isOwner() && isProgress(request.resource.data);
+    }
+  }
+}

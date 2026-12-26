@@ -1,0 +1,8 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "progress", "fieldPath": "lessons", "indexes": [] },
+    { "collectionGroup": "progress", "fieldPath": "snippets", "indexes": [] },
+    { "collectionGroup": "progress", "fieldPath": "modules", "indexes": [] }
+  ]
+}
