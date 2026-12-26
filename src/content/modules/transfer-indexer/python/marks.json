@@ -1,0 +1,41 @@
+{
+  "run-once":          ["transfer_indexer.py", "async def run_once(", "return to_block - from_block + 1"],
+  "read-cursor":       ["transfer_indexer.py", "last = await self._cursor.load("],
+  "pick-range":        ["transfer_indexer.py", "head = await", "return 0"],
+  "get-logs":          ["transfer_indexer.py", "logs = await self._provider.get_logs("],
+  "decode-all":        ["transfer_indexer.py", "events = await asyncio.gather("],
+  "apply-all":         ["transfer_indexer.py", "await asyncio.gather("],
+  "invalidate":        ["transfer_indexer.py", "await self._cache.invalidate_many("],
+  "save-cursor":       ["transfer_indexer.py", "await self._cursor.save("],
+  "finally-block":     ["transfer_indexer.py", "finally:", "await self._cursor.save("],
+  "get-block":         ["transfer_indexer.py", "block = await self._provider.get_block("],
+  "apply":             ["transfer_indexer.py", "async def _apply(", "touched.add(event[\"to\"])"],
+  "store-transfer":    ["transfer_indexer.py", "await self._db[\"transfers\"].update_one(", ")"],
+  "set-on-insert":     ["transfer_indexer.py", "{\"$setOnInsert\": event},"],
+  "to-decimal":        ["transfer_indexer.py", "amount = Decimal128("],
+  "inc-balances":      ["transfer_indexer.py", "await balances.update_one({\"address\": event[\"from\"]}", "await balances.update_one({\"address\": event[\"to\"]}"],
+
+  "mongo-cursor":      ["cursor_store.py", "class MongoCursorStore", "return doc[\"block\"]"],
+  "redis-cursor":      ["cursor_store.py", "class RedisCursorStore"],
+
+  "to-number":         ["units.py", "value = float("],
+  "fullwide":          ["units.py", "return f\"{value"],
+
+  "ttl-constant":      ["balance_cache.py", "BALANCE_TTL_SECONDS ="],
+  "cache-set":         ["balance_cache.py", "await self._redis.set("],
+
+  "transfer-index":    ["indexes.py", "await db[\"transfers\"]"],
+
+  "make-provider":     ["main.py", "provider = Provider("],
+  "choose-cursor":     ["main.py", "cursor = MongoCursorStore("],
+  "main-loop":         ["main.py", "while True:", "@main-catch"],
+  "main-catch":        ["main.py", "except Exception:", "await asyncio.sleep(4)"],
+
+  "route-cache":       ["api.py", "cached = await cache.read("],
+  "route-read":        ["api.py", "doc = await db"],
+  "route-fill":        ["api.py", "await cache.store("],
+
+  "same-transaction":  ["fixtures.py", "transaction_hash=f"],
+  "replay-test":       ["test_transfer_indexer.py", "async def test_replaying_a_range", "assert await db[\"transfers\"]"],
+  "count-only":        ["test_transfer_indexer.py", "assert await db[\"transfers\"]"]
+}

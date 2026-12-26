@@ -1,0 +1,41 @@
+{
+  "run-once":          ["transferIndexer.ts", "async runOnce(", "return toBlock - fromBlock + 1;"],
+  "read-cursor":       ["transferIndexer.ts", "const last = await this.cursor.get("],
+  "pick-range":        ["transferIndexer.ts", "const head = await", "if (fromBlock > toBlock)"],
+  "get-logs":          ["transferIndexer.ts", "const logs = await this.provider.getLogs(", "});"],
+  "decode-all":        ["transferIndexer.ts", "const events = await Promise.all("],
+  "apply-all":         ["transferIndexer.ts", "await Promise.all(events.map("],
+  "invalidate":        ["transferIndexer.ts", "await this.cache.invalidateMany("],
+  "save-cursor":       ["transferIndexer.ts", "await this.cursor.set("],
+  "finally-block":     ["transferIndexer.ts", "} finally {", "await this.cursor.set("],
+  "get-block":         ["transferIndexer.ts", "const block = await this.provider.getBlock("],
+  "apply":             ["transferIndexer.ts", "private async apply(", "touched.add(evt.to);"],
+  "store-transfer":    ["transferIndexer.ts", "await this.db.collection<TransferEvent>('transfers')", ");"],
+  "set-on-insert":     ["transferIndexer.ts", "{ $setOnInsert: evt },"],
+  "to-decimal":        ["transferIndexer.ts", "const amount = Decimal128.fromString("],
+  "inc-balances":      ["transferIndexer.ts", "await balances.updateOne({ address: evt.from }", "await balances.updateOne({ address: evt.to }"],
+
+  "mongo-cursor":      ["cursorStore.ts", "export class MongoCursorStore", "return doc?.block"],
+  "redis-cursor":      ["cursorStore.ts", "export class RedisCursorStore"],
+
+  "to-number":         ["units.ts", "const value = Number("],
+  "fullwide":          ["units.ts", "return value.toLocaleString("],
+
+  "ttl-constant":      ["balanceCache.ts", "export const BALANCE_TTL_SECONDS"],
+  "cache-set":         ["balanceCache.ts", "await this.redis.set(key(address)"],
+
+  "transfer-index":    ["indexes.ts", "await db.collection('transfers')"],
+
+  "make-provider":     ["main.ts", "const provider = new JsonRpcProvider(", "});"],
+  "choose-cursor":     ["main.ts", "const cursor = new MongoCursorStore("],
+  "main-loop":         ["main.ts", "for (;;) {", "@main-catch"],
+  "main-catch":        ["main.ts", "} catch (err) {", "await sleep(4_000);"],
+
+  "route-cache":       ["balanceRoute.ts", "const cached = await cache.get("],
+  "route-read":        ["balanceRoute.ts", "const doc = await db"],
+  "route-fill":        ["balanceRoute.ts", "await cache.set("],
+
+  "same-transaction":  ["fixtures.ts", "transactionHash: id("],
+  "replay-test":       ["transferIndexer.test.ts", "it('replaying a range", "expect(await db.collection('transfers')"],
+  "count-only":        ["transferIndexer.test.ts", "expect(await db.collection('transfers')"]
+}

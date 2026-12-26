@@ -1,0 +1,109 @@
+id: M3
+title: Transfer Indexer
+summary: Reads token transfers from a blockchain in batches and keeps every address's balance.
+technologies: [MongoDB, Redis]
+concepts: [Idempotency, Retries, Atomicity, Caching]
+minutes: 45
+
+notes:
+  python:
+    get_balance: "FastAPI calls it for each GET /balances/{address}."
+    mongo_url: "pytest passes it to the db fixture."
+    db: "pytest passes it to each test."
+    test_resumes_from_the_saved_position_after_a_restart: "pytest runs it."
+    test_replaying_a_range_leaves_the_data_unchanged: "pytest runs it."
+  java:
+    main: "Java runs it once, when an instance starts."
+    database: "Spring calls it once, when an instance starts."
+    balanceCache: "Spring calls it once, when an instance starts."
+    BalanceController: "Spring creates one when an instance starts."
+    getBalance: "Spring calls it for each GET /balances/{address}."
+    TransferIndexerTest: "JUnit creates it."
+    startRedis: "JUnit runs it once, before the tests."
+    newDatabase: "JUnit runs it before each test."
+    resumesFromTheSavedPositionAfterARestart: "JUnit runs it."
+    replayingARangeLeavesTheDataUnchanged: "JUnit runs it."
+
+question: |-
+  I've just taken over the transfer indexer. It reads token transfers from a blockchain in batches, stores them in MongoDB, and keeps a running balance for every address. A separate Balance API shows those balances to our users (see the README).
+
+  Twice this month the balances didn't match the chain, and we had to rebuild them by hand. The indexer was then rewritten, with batches and a saved position. Before I trust it, I need to know what happens in the bad moments: a call to the blockchain provider fails in the middle of a batch, or an instance is stopped by a deploy halfway through one. Can a transfer be skipped? Can it be counted twice?
+
+  I'd also like to know whether amounts are exact, whether writing many transfers at the same time is safe, how old a balance shown to a user can be, and what we'd lose if Redis lost its data. And do the tests prove any of this?
+
+  Please explain how the code behaves, and point to the exact lines that support each claim. I'm not asking for changes yet.
+
+claims:
+  - answer: false
+    claim: |-
+      If a call to the provider fails in the middle of a batch, no transfer is lost. The error reaches the loop in {{typescript: `main.ts` || python: `main.py` || java: `IndexerMain.java`}}, which waits 4 seconds and runs the same blocks again.
+    evidence: |-
+      The loop does call {{typescript: `runOnce` || python: `run_once` || java: `runOnce`}} again ({ref:main-catch}). But the position is saved in a `finally` block ({ref:finally-block}), which also runs when the batch failed. The next call starts from the saved position ({ref:read-cursor}), so it starts **after** the failed batch.
+    why: |-
+      The loop retries, but it retries the next blocks. Every transfer of the failed batch that wasn't written yet is skipped forever, and the only sign is one line in the logs. `finally` is for cleaning up, not for recording success.
+
+      Fix: save the position after the last step of the batch, so it's only reached when everything worked.
+  - answer: true
+    claim: |-
+      Many transfers in one batch can pay the same address, and they are applied at the same time. No amount is lost: the address ends up with the sum of all of them.
+    evidence: |-
+      {ref:apply-all} starts all of them together. Each one changes the balance with `$inc` ({ref:inc-balances}). MongoDB applies an update to one document as a single step, so two of them can't overwrite each other.
+    why: |-
+      It looks like a race, and it would be one if the code read the balance, added to it and wrote it back. `$inc` sends "add 5", not "the new balance is 15", so the order doesn't matter: +5 then +3 is the same as +3 then +5.
+  - answer: false
+    claim: |-
+      Reading the same blocks twice is harmless. Each transfer is stored under its transaction hash and log index with `$setOnInsert`, so the second time nothing changes.
+    evidence: |-
+      That is true for the `transfers` collection ({ref:store-transfer}). But the two `$inc` updates after it ({ref:inc-balances}) run every time, whether the transfer was new or not. The result of the first update is never looked at.
+    why: |-
+      The transfer is stored once and the balances are changed twice. It happens when an instance is stopped after writing some balances and before saving its position: the next instance reads the same blocks again. This is how balances drift away from the chain.
+
+      Fix: change the balances only when the transfer is new ({{typescript: `upsertedCount` is 1 || python: `upserted_id` isn't `None` || java: `getUpsertedId()` isn't `null`}}), and put the three writes in one transaction. Without the transaction, a crash between them leaves a transfer that is stored but never counted.
+  - answer: true
+    claim: |-
+      If Redis lost all its data, the indexer would still continue from the right block, and the Balance API would still show the balances from MongoDB.
+    evidence: |-
+      {{typescript: `main.ts` || python: `main.py` || java: `IndexerMain.java`}} creates a `MongoCursorStore` ({ref:choose-cursor}), so the position is in MongoDB. The Balance API treats Redis as a copy: when a balance isn't there, it reads MongoDB ({ref:route-read}) and fills the cache again ({ref:route-fill}).
+    why: |-
+      A class that keeps the position in Redis exists ({ref:redis-cursor}), and that's what makes this claim look wrong. Nothing uses it. Always check which version is created, not which versions exist. An empty cache only means slower answers for a while.
+  - answer: false
+    claim: |-
+      One transaction can contain several transfers. They have the same transaction hash, so MongoDB refuses the second one as a duplicate, and the whole batch fails.
+    evidence: |-
+      The unique index covers two fields together, `txHash` **and** `logIndex` ({ref:transfer-index}). The lookup uses the same two fields ({ref:store-transfer}). Two transfers of one transaction have different log indexes.
+    why: |-
+      A unique index on several fields only refuses a repeated **combination**. (T, 0) and (T, 1) are two different entries, so both transfers are stored. An index on `txHash` alone would have caused exactly the problem the claim describes.
+  - answer: false
+    claim: |-
+      Amounts are exact, however large they are. They're parsed as {{typescript: `BigInt` || python: `int` || java: `BigInteger`}}, passed around as text and added up as `Decimal128`, and none of these round.
+    evidence: |-
+      {{typescript: {ref:to-number} wraps the `BigInt` in `Number(...)`. A JavaScript number || python: {ref:to-number} turns the `int` into a `float`. A `float` || java: {ref:to-number} turns the `BigInteger` into a `double`. A `double`}} is only exact up to about 9 × 10^15. The text made from it ({ref:fullwide}) is already rounded when it becomes a `Decimal128` ({ref:to-decimal}).
+    why: |-
+      The three types in the claim are exact, but there's a fourth one between them. A transfer of 1234567890123456789 units is stored as {{python: 1234567890123456768 || 1234567890123456800}}. Most tokens have 18 decimals, so any transfer above roughly 0.009 of a token can be rounded. The formatting hides it, because the result looks like a normal number.
+
+      Fix: {{typescript: `BigInt(word).toString()` || python: `str(int(word, 16))` || java: `new BigInteger(word.substring(2), 16).toString()`}}.
+  - answer: true
+    claim: |-
+      A batch with 3,000 transfers spread over 400 blocks sends 3,000 {{typescript: `getBlock` || python: `get_block` || java: `getBlock`}} requests to the provider, all at nearly the same moment.
+    evidence: |-
+      {{typescript: `decode` || python: `_decode` || java: `decode`}} asks for the block of its own transfer ({ref:get-block}), and nothing remembers a block that was already fetched{{typescript: : `main.ts` even forbids `ethers` to reuse an answer ({ref:make-provider}) ||}}. {ref:decode-all} calls it for every transfer at once: {{typescript: `map` starts them all, and `Promise.all` only waits || python: `asyncio.gather` starts them all and waits for the results || java: `allAtOnce` gives each transfer a thread of its own}}.
+    why: |-
+      400 requests would be enough, one for each block. Providers limit how many requests they accept per second, so a busy batch is likely to be {{typescript: refused. `ethers` tries again by itself for a while, but not forever. || refused with status 429.}} The batch then fails, and claim 1 says what happens next: its transfers are skipped.
+
+      Fix: collect the different block numbers, fetch each one once, and only a few at a time.
+  - answer: false
+    claim: |-
+      A cached balance is never more than 5 minutes old. `BALANCE_TTL_SECONDS` is 300, so even if the indexer fails to delete an entry, Redis removes it by itself.
+    evidence: |-
+      The constant is defined ({ref:ttl-constant}) and never used: click it, and the panel shows no uses. {ref:cache-set} passes {{typescript: `NX` || python: `nx=True` || java: `nx()`}}, which means "only if the key doesn't exist". It passes no {{typescript: `EX` || python: `ex` || java: `ex(…)`}}, so the entry has no expiry.
+    why: |-
+      Redis never sets an expiry by itself. An old balance stays until the indexer deletes it, which happens only when that address has another transfer. It can also be written just **after** the indexer's delete, by an API instance that read MongoDB a moment before it.
+
+      Fix: {{typescript: `set(key, value, 'EX', BALANCE_TTL_SECONDS)` || python: `set(key, value, ex=BALANCE_TTL_SECONDS)` || java: `redis.setex(key, BALANCE_TTL_SECONDS, value)`}}.
+  - answer: true
+    claim: |-
+      The test "replaying a range leaves the data unchanged" {{java: (`replayingARangeLeavesTheDataUnchanged`) ||}} would pass even if every balance were counted twice.
+    evidence: |-
+      The only check after the replay counts the stored transfers ({ref:count-only}). The unique hash and log index keep that number at 2 whatever happens to the balances, and no line of the test reads a balance.
+    why: |-
+      The test checks the one part that was already safe. Its name promises more than it proves. Checking the balances (Alice -5, Bob 3, Carol 2) would make it fail today, which is what a good test should do here.

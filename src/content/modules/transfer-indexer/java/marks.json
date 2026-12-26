@@ -1,0 +1,41 @@
+{
+  "run-once":          ["TransferIndexer.java", "long runOnce(", "return toBlock - fromBlock + 1;"],
+  "read-cursor":       ["TransferIndexer.java", "long last = cursor.get("],
+  "pick-range":        ["TransferIndexer.java", "long head = provider", "if (fromBlock > toBlock)"],
+  "get-logs":          ["TransferIndexer.java", "List<Log> logs = provider.getLogs("],
+  "decode-all":        ["TransferIndexer.java", "List<TransferEvent> events = allAtOnce("],
+  "apply-all":         ["TransferIndexer.java", "allAtOnce(events,"],
+  "invalidate":        ["TransferIndexer.java", "cache.invalidateMany("],
+  "save-cursor":       ["TransferIndexer.java", "cursor.set(config.token()"],
+  "finally-block":     ["TransferIndexer.java", "} finally {", "cursor.set(config.token()"],
+  "get-block":         ["TransferIndexer.java", "Block block = provider.getBlock("],
+  "apply":             ["TransferIndexer.java", "private boolean apply(", "return touched.add(event.receiver());"],
+  "store-transfer":    ["TransferIndexer.java", "db.getCollection(\"transfers\").updateOne(", "UPSERT);"],
+  "set-on-insert":     ["TransferIndexer.java", "new Document(\"$setOnInsert\""],
+  "to-decimal":        ["TransferIndexer.java", "Decimal128 amount = Decimal128.parse("],
+  "inc-balances":      ["TransferIndexer.java", "balances.updateOne(eq(\"address\", event.sender())", "balances.updateOne(eq(\"address\", event.receiver())"],
+
+  "mongo-cursor":      ["MongoCursorStore.java", "final class MongoCursorStore", "return doc == null"],
+  "redis-cursor":      ["RedisCursorStore.java", "final class RedisCursorStore"],
+
+  "to-number":         ["Units.java", "double value = "],
+  "fullwide":          ["Units.java", "return String.format("],
+
+  "ttl-constant":      ["BalanceCache.java", "static final int BALANCE_TTL_SECONDS"],
+  "cache-set":         ["BalanceCache.java", "redis.set(key(address)"],
+
+  "transfer-index":    ["Indexes.java", "db.getCollection(\"transfers\").createIndex("],
+
+  "make-provider":     ["IndexerMain.java", "Provider provider = new HttpProvider("],
+  "choose-cursor":     ["IndexerMain.java", "CursorStore cursor = new MongoCursorStore("],
+  "main-loop":         ["IndexerMain.java", "while (true) {", "@main-catch"],
+  "main-catch":        ["IndexerMain.java", "} catch (RuntimeException e) {", "Thread.sleep(4_000);"],
+
+  "route-cache":       ["BalanceController.java", "BigInteger cached = cache.get("],
+  "route-read":        ["BalanceController.java", "Document doc = db.getCollection("],
+  "route-fill":        ["BalanceController.java", "cache.set("],
+
+  "same-transaction":  ["Fixtures.java", "String transactionHash = "],
+  "replay-test":       ["TransferIndexerTest.java", "void replayingARange", "assertEquals(2, db"],
+  "count-only":        ["TransferIndexerTest.java", "assertEquals(2, db"]
+}
