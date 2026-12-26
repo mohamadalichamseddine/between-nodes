@@ -1,0 +1,27 @@
+node_modules/
+dist/
+.astro/
+.firebase/
+firebase-debug.log*
+*.log
+stats.html
+
+# secrets
+.env
+.env.*
+
+# private notes and local settings: never commit
+CLAUDE.md
+CLAUDE.local.md
+DEPLOY.md
+scripts/stats.ts
+scripts/stats/
+tests/stats.test.ts
+.claude/
+
+# operating system and editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
