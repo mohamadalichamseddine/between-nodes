@@ -15,7 +15,7 @@ const { html } = renderMarkdown(module.deepDive!, { link: await getLinker(), mar
   <Workspace module={module}>
     <p class="up"><a href={module.href}>{fullTitle(module)}</a></p>
     <h1>Solution deep dive: {fullTitle(module)}</h1>
-    <p class="spoiler" data-key={module.key}>This page gives every answer away, and you haven't submitted the review yet. <a href={module.href}>Take the review first</a>, or read on.</p>
+    <p class="spoiler" data-key={module.key}>This page gives every answer away, and you haven't submitted the review yet. <a href={module.href}>Take the exercise first</a>, or read on.</p>
     <nav class="related" aria-label="Related lessons">
       <b>Related lessons</b>
       <ul>{module.lessons.map((l) => <li><a href={l.href}>{l.title}</a></li>)}</ul>
