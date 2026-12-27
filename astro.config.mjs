@@ -1,8 +1,7 @@
 import { defineConfig } from 'astro/config';
 
 export default defineConfig({
-  // Change to https://betweennodes.dev once the domain is bought.
-  site: 'https://betweennodes.web.app',
+  site: 'https://betweennodes.dev', // also the address in Google's sign-in window (cloud.ts)
   trailingSlash: 'always',
   devToolbar: { enabled: false },
   // The TypeScript compiler only runs while building: load it as it is instead of bundling it.

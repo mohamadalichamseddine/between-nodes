@@ -19,6 +19,10 @@ const address = new URL(Astro.url.pathname, Astro.site);
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script is:inline define:vars={{ site: Astro.site!.origin }}>
+      // One address for everyone: any other one, except the local copy, leads to the same page there.
+      if (location.origin !== site && !['localhost', '127.0.0.1'].includes(location.hostname)) location.replace(site + location.pathname + location.search + location.hash);
+    </script>
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={address} />

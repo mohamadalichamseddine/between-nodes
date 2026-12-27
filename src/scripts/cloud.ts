@@ -11,7 +11,9 @@ import { clearVisit, getAccount, getProgress, setAccount } from './storage.ts';
 
 async function connect() {
   // Firebase Hosting serves the project's public settings at this address, so they aren't in the code.
-  const config = EMULATORS ? { projectId: 'demo-between-nodes', apiKey: 'demo', authDomain: 'demo-between-nodes.firebaseapp.com' } : await (await fetch('/__/firebase/init.json')).json() as FirebaseOptions;
+  // Google's window shows the authDomain, so it's the site's own address instead of the default *.firebaseapp.com.
+  const config = EMULATORS ? { projectId: 'demo-between-nodes', apiKey: 'demo', authDomain: 'demo-between-nodes.firebaseapp.com' }
+    : { ...await (await fetch('/__/firebase/init.json')).json() as FirebaseOptions, authDomain: new URL(import.meta.env.SITE).host };
   const app = initializeApp(config);
   const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] }), db = getFirestore(app);
   if (EMULATORS) {
