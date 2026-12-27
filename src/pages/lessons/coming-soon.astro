@@ -1,29 +1,29 @@
 ---
-/** The planned lessons. When one is written, take it off this page and add it to src/lib/curriculum.ts. */
+/** The planned lessons, each with the bug it starts from. When one is written, take it off this page and add it to src/lib/curriculum.ts. */
 import Contents from '../../components/Contents.astro';
 import Workspace from '../../components/Workspace.astro';
 import Base from '../../layouts/Base.astro';
 
 const planned = [
   { group: 'Data at scale', topics: [
-    ['Caching', 'How do you serve reads fast without serving wrong data?'],
-    ['Replication', 'You just saved it. Why might the next read not find it?'],
-    ['Sharding', "What do you do when one database can't hold all the data?"],
+    ['Caching', 'A slow read puts the old value back into the cache, just after an update removed it.'],
+    ['Replication', "Code saves to the main database, then reads from a copy that hasn't caught up. The change seems lost."],
+    ['Sharding', 'The data is split over several databases. Each one checks "email must be unique" on its own, so two accounts get the same email.'],
   ] },
   { group: 'Services working together', topics: [
-    ['Message queues', 'How do services hand over work when either side can fail?'],
-    ['Transactions across services', 'How do you undo step 1 when step 3 fails somewhere else?'],
-    ['Leader election', 'How do machines agree on who is in charge?'],
+    ['Message queues', 'A worker confirms a message before doing the work, then crashes. The work is lost.'],
+    ['Dual writes', 'The order is saved, but the service crashes before telling the others. They never hear about it.'],
+    ['Event ordering', 'Two updates arrive in the wrong order, and the older one overwrites the newer one.'],
+    ['Clocks', "\"The latest change wins\", but one machine's clock is 2 seconds ahead, so the wrong change wins."],
   ] },
   { group: 'Staying up under load', topics: [
-    ['Rate limiting', 'How do you stop one client from slowing down everyone else?'],
-    ['Circuit breakers', 'What do you do when a service you depend on keeps failing?'],
-    ['Connection pooling', 'Why can more servers make the database slower?'],
+    ['Rate limiting', 'Each of 8 instances counts on its own, so a client gets 8 times the limit.'],
+    ['Retry storms', "Three layers each try 3 times, so one request becomes 27, and the failing service can't recover."],
+    ['Connection pooling', 'Code holds a database connection while it calls a slow API. Soon none are left.'],
   ] },
   { group: 'Changing a live system', topics: [
-    ['API design', 'How do you change an API without breaking its clients?'],
-    ['Data migrations', 'How do you change the data while old and new code both run?'],
-    ['Observability', 'How do you find out what happened across many machines?'],
+    ['Breaking changes', 'A field is renamed, and clients that still use the old name fail.'],
+    ['Data migrations', 'New code reads the new column while old instances still write to the old one.'],
   ] },
 ];
 ---
@@ -31,7 +31,7 @@ const planned = [
   <Workspace>
     <Contents slot="contents" current="coming-soon" sections={[]} />
     <h1>Coming soon</h1>
-    <p class="lead">These lessons are planned, each with exercises to practice it. The order isn't decided yet.</p>
+    <p class="lead">Each of these lessons will start from a bug that can appear in real code, and come with exercises. The order isn't decided yet.</p>
     {planned.map(({ group, topics }) => (
       <section>
         <h2>{group}</h2>

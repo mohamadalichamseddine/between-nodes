@@ -18,6 +18,8 @@ This guide teaches the topics behind those questions:
 4. [Idempotency and retries](lesson:idempotency-and-retries): the same request twice must cause one effect.
 5. [Transaction isolation](lesson:transaction-isolation): a transaction protects less than you think while others run beside it.
 
+**Each of these lessons is built around a bug that can appear in real code.** You see how it happens, why the code looked right, and how to fix it.
+
 **The setting is always a distributed system,** as in a system design interview: many copies of each service running at once on different machines, a database that is itself several machines (a primary and its copies), and other services and providers reached over the network. Any step can interleave with another machine's steps, and any machine or network link can fail on its own.
 
 **How each concept is covered:**
