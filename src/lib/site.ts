@@ -1,6 +1,6 @@
 /** Loads the content and prepares it for the pages. Anything inconsistent throws, so a broken page never gets published. */
 import { getCollection, type CollectionEntry } from 'astro:content';
-import { ALL_LESSONS, lessonUrl } from './curriculum.ts';
+import { ALL_LESSONS, lessonUrl, numbered } from './curriculum.ts';
 import { LANGUAGE_IDS, LANGUAGES, type Language } from './languages.ts';
 import { renderMarkdown } from './markdown.ts';
 import type { Mark, MarkSource } from './marks.ts';
@@ -10,7 +10,7 @@ import { buildSnippet, type SnippetLine } from './snippet-view.ts';
 const raw = import.meta.glob<string>('../content/modules/*/**/*.{py,java,ts,md,json}', { query: '?raw', import: 'default', eager: true });
 
 /** Everything the lists need to show a row. */
-export interface Problem { key: string; number: string; title: string; href: string; type?: string; about?: string; /** Time limit of a module review. */ minutes?: number; technologies: string[]; concepts: string[] }
+export interface Problem { key: string; number: string; title: string; href: string; type?: string; about?: string; /** Time limit of a module review. */ minutes?: number; /** The page that explains a module review's answers. */ solution?: string; technologies: string[]; concepts: string[] }
 
 export type Snippet = Problem & Pick<CollectionEntry<'snippets'>['data'], 'kind' | 'context' | 'answer' | 'why' | 'idea'> & {
   statement: string;
@@ -26,6 +26,8 @@ export interface Module extends Problem {
   code: ModuleCode;
   languages: Language[];
   marks: Partial<Record<Language, Record<string, Mark>>>;
+  /** The related lessons that are published, in reading order. */
+  lessons: { href: string; title: string }[];
   deepDive?: string;
 }
 
@@ -107,11 +109,13 @@ export const getModules = once(async (): Promise<Module[]> => {
     const marks = Object.fromEntries(languages.map((id) => [id, code[id]!.marks]));
     const text = (source: string) => renderMarkdown(source, { link, marks, languages }).html;
     const deepDive = raw[`${base}deep-dive.md`];
+    data.lessons.forEach((l) => link(`lesson:${l}`)); // stops the build at a lesson that doesn't exist
+    const lessons = ALL_LESSONS.filter((l) => data.lessons.includes(l.slug) && link(`lesson:${l.slug}`)).map((l) => ({ href: lessonUrl(l.slug), title: numbered(l) }));
     return {
       slug, key: data.id, number: data.id, title: data.title, about: data.summary, href: `/modules/${slug}/`,
       technologies: data.technologies, concepts: data.concepts, minutes: data.minutes, question: text(data.question),
       claims: data.claims.map((c) => ({ answer: c.answer, claim: text(c.claim), evidence: text(c.evidence), why: text(c.why) })),
-      readme: text(need('readme.md')), code, languages, marks, ...(deepDive && { deepDive }),
+      readme: text(need('readme.md')), code, languages, marks, lessons, ...(deepDive && { deepDive, solution: `/modules/${slug}/deep-dive/` }),
     };
   });
   uniqueIds(modules);

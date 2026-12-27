@@ -4,6 +4,7 @@ summary: Lets managers approve expenses within a team's budget and pays them bac
 technologies: [PostgreSQL]
 concepts: [Isolation, Locks, Idempotency, Replication]
 minutes: 45
+lessons: [atomicity, timeouts, idempotency-and-retries, transaction-isolation]
 
 # What calls the functions that nothing in the module calls.
 notes:

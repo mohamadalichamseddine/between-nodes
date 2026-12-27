@@ -4,6 +4,7 @@ summary: Holds seats, takes payment and turns holds into orders.
 technologies: [MongoDB]
 concepts: [Isolation, Locks, Timeouts, Idempotency]
 minutes: 50
+lessons: [distributed-locks, timeouts, idempotency-and-retries, transaction-isolation, mongodb]
 
 # What calls the functions that nothing in the module calls.
 notes:

@@ -5,14 +5,11 @@ import LanguagePicker from '../../../components/LanguagePicker.astro';
 import SaveHint from '../../../components/SaveHint.astro';
 import Workspace from '../../../components/Workspace.astro';
 import Base from '../../../layouts/Base.astro';
-import { ALL_LESSONS, lessonUrl, numbered } from '../../../lib/curriculum.ts';
-import { fullTitle, getLessons, getModules } from '../../../lib/site.ts';
+import { fullTitle, getModules } from '../../../lib/site.ts';
 
 export const getStaticPaths = (async () =>
   (await getModules()).map((module) => ({ params: { slug: module.slug }, props: { module } }))) satisfies GetStaticPaths;
 const { module } = Astro.props;
-const lessons = await getLessons();
-const explainedIn = ALL_LESSONS.filter((l) => lessons.get(l.slug)?.data.module === module.slug);
 const count = module.claims.length;
 ---
 <Base title={fullTitle(module)} description={module.about ?? ''} section="modules" footer={false}>
@@ -29,17 +26,12 @@ const count = module.claims.length;
       <p>{module.about}</p>
       <p>You get {count} claims about this code. <b>Accept</b> the ones that are true, <b>reject</b> the ones that aren't, and say why. You have {module.minutes} minutes, and you can go on when they're over.</p>
       <p><button type="button" class="button begin">Start the review</button></p>
-      {explainedIn.length > 0 && (
-        <p class="notice">
-          {explainedIn.length > 1 ? 'These lessons give' : 'This lesson gives'} the answers away, so read {explainedIn.length > 1 ? 'them' : 'it'} afterwards: {explainedIn.map((l, i) => <>{i > 0 && ', '}<a href={lessonUrl(l.slug)}>{numbered(l)}</a></>)}.
-        </p>
-      )}
     </div>
 
     <div class="summary" hidden>
       <p class="score" role="status"><b></b> <span></span></p>
       <p class="buttons">
-        {module.deepDive && <a class="button" href={`${module.href}deep-dive/`}>Read the deep dive</a>}
+        {module.solution && <a class="button" href={module.solution}>Read the solution deep dive</a>}
         <button type="button" class="button plain retry">Try again</button>
       </p>
       <SaveHint />
@@ -111,7 +103,6 @@ const count = module.claims.length;
 
   .start, .summary, .question { margin: 9px 12px; }
   .start p, .summary p { margin: 0 0 12px; font-size: 15px; line-height: 1.55; }
-  .notice { padding: 9px 13px; border-radius: 7px; background: var(--mist); }
   .summary :global(.save-hint), #review :global(.save-hint) { margin: 0 0 10px; font-size: 13.5px; }
   .summary :global(.link), #review :global(.link) { font-size: inherit; }
   .summary .button { padding: 5px 14px; font-size: 14px; }

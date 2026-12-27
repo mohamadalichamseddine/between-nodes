@@ -11,11 +11,15 @@ export const getStaticPaths = (async () =>
 const { module } = Astro.props;
 const { html } = renderMarkdown(module.deepDive!, { link: await getLinker(), marks: module.marks, languages: module.languages });
 ---
-<Base title={`Deep dive: ${fullTitle(module)}`} description={`Every claim of the ${module.title} review, explained from scratch.`} section="modules">
+<Base title={`Solution deep dive: ${fullTitle(module)}`} description={`Every claim of the ${module.title} review, explained from scratch.`} section="modules">
   <Workspace module={module}>
     <p class="up"><a href={module.href}>{fullTitle(module)}</a></p>
-    <h1>Deep dive: {fullTitle(module)}</h1>
+    <h1>Solution deep dive: {fullTitle(module)}</h1>
     <p class="spoiler" data-key={module.key}>This page gives every answer away, and you haven't submitted the review yet. <a href={module.href}>Take the review first</a>, or read on.</p>
+    <nav class="related" aria-label="Related lessons">
+      <b>Related lessons</b>
+      <ul>{module.lessons.map((l) => <li><a href={l.href}>{l.title}</a></li>)}</ul>
+    </nav>
     <CodeLanguage languages={module.languages} />
     <div class="prose" set:html={html} />
   </Workspace>
@@ -30,4 +34,6 @@ const { html } = renderMarkdown(module.deepDive!, { link: await getLinker(), mar
 <style>
   .up { margin: 0 0 14px; font-size: 15px; }
   .spoiler { padding: 12px 18px; border-radius: 8px; background: var(--wrong-soft); }
+  .related { margin: 0 0 18px; }
+  .related ul { margin: 6px 0 0; padding-left: 22px; }
 </style>

@@ -4,6 +4,7 @@ summary: Pays merchants through a bank that accepts each account's payouts once 
 technologies: [Redis]
 concepts: [Locks, Timeouts, Idempotency, Atomicity]
 minutes: 45
+lessons: [atomicity, distributed-locks, timeouts, idempotency-and-retries, redis]
 
 question: |-
   I've just taken over payouts-service, which pays our merchants. It runs as 8 instances behind a load balancer and sends each payout through three gateways of the same bank (see the README, especially the bank's rules).

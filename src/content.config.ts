@@ -52,6 +52,8 @@ const modules = defineCollection({
     summary: z.string(),
     ...tags,
     minutes: z.number(),
+    /** The related lessons, listed at the top of the solution deep dive. */
+    lessons: z.array(z.string()).min(1),
     /** Per language: what calls a definition that nothing in the module calls. */
     notes: z.partialRecord(z.enum(['python', 'java', 'typescript']), z.record(z.string(), z.string())).default({}),
     question: z.string(),

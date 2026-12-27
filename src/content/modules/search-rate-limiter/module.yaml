@@ -4,6 +4,7 @@ summary: Limits how many searches each client can make per minute.
 technologies: [Redis]
 concepts: [Atomicity, Promises, Rate limiting]
 minutes: 40
+lessons: [atomicity, timeouts, redis]
 
 # What calls the functions that nothing in the module calls.
 notes:

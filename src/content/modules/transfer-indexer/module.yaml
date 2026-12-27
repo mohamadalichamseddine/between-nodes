@@ -4,6 +4,7 @@ summary: Reads token transfers from a blockchain in batches and keeps every addr
 technologies: [MongoDB, Redis]
 concepts: [Idempotency, Retries, Atomicity, Caching]
 minutes: 45
+lessons: [atomicity, idempotency-and-retries, mongodb, redis]
 
 notes:
   python:

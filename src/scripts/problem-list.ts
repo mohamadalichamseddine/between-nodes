@@ -9,9 +9,8 @@ export function startProblemList(root: HTMLElement) {
 
   // The whole row opens the exercise, with the same keys as a real link (Ctrl for a new tab).
   rows.forEach((row) => row.addEventListener('click', (e) => {
-    const link = must<HTMLAnchorElement>('a', row);
-    if (link.contains(e.target as Node)) return;
-    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey }));
+    if ((e.target as Element).closest('a')) return;
+    must('.open', row).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey }));
   }));
 
   const toggle = (on: boolean) => { menu.hidden = !on; button.setAttribute('aria-expanded', String(on)); };
